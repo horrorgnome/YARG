@@ -232,6 +232,11 @@ namespace YARG.Menu.ScoreScreen
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.SoloTapsEngine"),
                     ColoredPillElement.ColoredPillPreset.Default);
             }
+            else if (enginePresetId == EnginePreset.GuitarHero2.Id)
+            {
+                _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.GH2Engine"),
+                    ColoredPillElement.ColoredPillPreset.Default);
+            }
             else
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.CustomEnginePreset"),

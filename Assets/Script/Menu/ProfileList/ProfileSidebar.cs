@@ -196,6 +196,12 @@ namespace YARG.Menu.ProfileList
                 RemoveDropdownOption(_engineDropdown, _enginePresetsByIndex, EnginePreset.SoloTaps.Id);
             }
 
+            // GH2 only changes FiveFretGuitar
+            if (profile.GameMode is not GameMode.FiveFretGuitar)
+            {
+                RemoveDropdownOption(_engineDropdown, _enginePresetsByIndex, EnginePreset.GuitarHero2.Id);
+            }
+
             // Casual only changes FiveFretGuitar and Vocals
             if (profile.GameMode is not (GameMode.FiveFretGuitar or GameMode.Vocals))
             {

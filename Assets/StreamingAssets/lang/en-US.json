@@ -2083,6 +2083,7 @@
                     "CasualEngine": "Casual Engine",
                     "PrecisionEngine": "Precision Engine",
                     "SoloTapsEngine": "Solo Taps Engine",
+                    "GH2Engine": "GH2 Engine",
                     "CustomEnginePreset": "Custom Engine Preset"
                 },
                 "AntiGhosting": {
