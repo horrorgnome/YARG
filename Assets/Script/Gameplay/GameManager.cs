@@ -648,6 +648,7 @@ namespace YARG.Gameplay
 
             // Get all of the individual player score entries
             var playerEntries = new List<PlayerScoreRecord>();
+            var careerStats = new Dictionary<Guid, CareerPlayStats>();
             var starScoreCutoffsList = new List<int[]>();
             foreach (var player in _players)
             {
@@ -679,6 +680,17 @@ namespace YARG.Gameplay
                     Percent = player.BaseStats.Percent
                 });
 
+                // Extra stats for career road challenges
+                careerStats[profile.Id] = new CareerPlayStats
+                {
+                    Stars = (int) player.Stars,
+                    NotesHit = player.BaseStats.NotesHit,
+                    TotalNotes = player.BaseStats.TotalNotes,
+                    MaxCombo = player.BaseStats.MaxCombo,
+                    OverdriveActivations = player.BaseStats.StarPowerActivationCount,
+                    SecondsInOverdrive = player.BaseStats.TimeInStarPower,
+                };
+
                 starScoreCutoffsList.Add(player.BaseEngine.StarScoreThresholds);
             }
 
@@ -691,7 +703,7 @@ namespace YARG.Gameplay
             // Count this song towards the active career, if there is one
             try
             {
-                CareerManager.RecordResults(Song, playerEntries);
+                CareerManager.RecordResults(Song, playerEntries, careerStats);
             }
             catch (Exception e)
             {

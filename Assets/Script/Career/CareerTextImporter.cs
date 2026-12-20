@@ -26,6 +26,11 @@ namespace YARG.Career
     public static class CareerTextImporter
     {
         private const string BONUS = "\u0000bonus";
+
+        // Best guesses, not the original games' amounts: about 4 songs at 5 stars buys one bonus song.
+        // Change them with "cash:" and "price:" lines.
+        private const int DEFAULT_CASH_PER_STAR = 50;
+        private const int DEFAULT_PRICE = 1000;
         private static readonly Regex LeadingNumber = new(@"^\s*(\d+)", RegexOptions.Compiled);
         private static readonly Regex Footnotes = new(@"(\[[^\]]*\]|\^[a-z0-9]+|[†‡*§¶#]+)", RegexOptions.Compiled);
 
@@ -43,7 +48,7 @@ namespace YARG.Career
                     continue;
                 }
 
-                var setting = Regex.Match(line, @"^\s*(preset|enginePreset|column|songsToBeat|unlock)\s*:\s*(.*)$", RegexOptions.IgnoreCase);
+                var setting = Regex.Match(line, @"^\s*(preset|enginePreset|column|songsToBeat|gigsToBeat|unlock|spades|cashPerStar|cash|price)\s*:\s*(.*)$", RegexOptions.IgnoreCase);
                 if (setting.Success)
                 {
                     settings[NormalizeSettingName(setting.Groups[1].Value)] = setting.Groups[2].Value.Trim();
@@ -80,12 +85,22 @@ namespace YARG.Career
             };
 
             int? songsToBeat = settings.TryGetValue("songsToBeat", out var stb) && int.TryParse(stb, out int n) ? n : null;
+            int? gigsToBeat = settings.TryGetValue("gigsToBeat", out var gtb) && int.TryParse(gtb, out int g) ? g : null;
+            career.Spades = settings.TryGetValue("spades", out var spades) && IsYes(spades);
+
+            // Money for the store. Guitar Hero games paid nothing on Easy, so neither do these defaults.
+            int? cashPerStar = (settings.TryGetValue("cashPerStar", out var cps) || settings.TryGetValue("cash", out cps)) &&
+                int.TryParse(Regex.Replace(cps, @"[^\d]", string.Empty), out int cashValue) ? cashValue : null;
+            int? price = settings.TryGetValue("price", out var priceText) &&
+                int.TryParse(Regex.Replace(priceText, @"[^\d]", string.Empty), out int priceValue) ? priceValue : null;
 
             foreach (var tier in tiers)
             {
                 if (tier.Name == BONUS)
                 {
-                    career.Store = tier.Songs.Select(s => new CareerStoreItem { Name = s.Name, Artist = s.Artist, Hash = s.Hash }).ToList();
+                    career.Store = tier.Songs
+                        .Select(s => new CareerStoreItem { Name = s.Name, Artist = s.Artist, Hash = s.Hash, Price = price ?? DEFAULT_PRICE })
+                        .ToList();
                     continue;
                 }
 
@@ -94,7 +109,23 @@ namespace YARG.Career
                     tier.SongsToBeat = DifficultyValue.Of(songsToBeat.Value);
                 }
 
+                if (gigsToBeat is not null && tier.Gigs is { Count: > 0 })
+                {
+                    tier.GigsToBeat = DifficultyValue.Of(gigsToBeat.Value);
+                }
+
                 career.Tiers.Add(tier);
+            }
+
+            // Turn on cash whenever there's something to buy, unless the file says otherwise
+            if (career.Store.Count > 0 || cashPerStar is not null)
+            {
+                int perStar = cashPerStar ?? DEFAULT_CASH_PER_STAR;
+                career.CashPerStar = new DifficultyValue
+                {
+                    PerDifficulty = new Dictionary<YARG.Core.Difficulty, int> { [YARG.Core.Difficulty.Easy] = 0 },
+                    Default = perStar,
+                };
             }
 
             return career;
@@ -107,6 +138,7 @@ namespace YARG.Career
         {
             var tiers = new List<CareerTier>();
             CareerTier? current = null;
+            CareerGig? currentGig = null;
 
             void AddSong(string text, bool isEncore)
             {
@@ -122,6 +154,10 @@ namespace YARG.Career
                     {
                         current.Encore = song;
                     }
+                    else if (currentGig is not null)
+                    {
+                        currentGig.Songs.Add(song);
+                    }
                     else
                     {
                         current.Songs.Add(song);
@@ -133,13 +169,45 @@ namespace YARG.Career
             {
                 string trimmed = line.Trim().TrimStart('-', '*', '•').Trim();
 
-                // "Venue: The Rock Club" under a tier heading
+                // "Gig: Name" starts a Rock Band style gig in the current tier
+                var gigLine = Regex.Match(trimmed, @"^gig\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                if (gigLine.Success)
+                {
+                    if (current is null)
+                    {
+                        current = new CareerTier { Name = "Tier 1" };
+                        tiers.Add(current);
+                    }
+
+                    currentGig = new CareerGig { Name = TrimEndPunctuation(gigLine.Groups[1].Value) };
+                    (current.Gigs ??= new List<CareerGig>()).Add(currentGig);
+                    continue;
+                }
+
+                // Gig settings: "Challenge: Overdrive Overdose", "Choose: 3", "Random: 2", "Mystery: yes", "Medals: 20/30/40"
+                var gigSetting = Regex.Match(trimmed, @"^(challenge|choose|random|mystery|medals)\s*:\s*(.*)$", RegexOptions.IgnoreCase);
+                if (gigSetting.Success)
+                {
+                    if (currentGig is not null)
+                    {
+                        ApplyGigSetting(currentGig, gigSetting.Groups[1].Value.ToLowerInvariant(), gigSetting.Groups[2].Value.Trim());
+                    }
+
+                    continue;
+                }
+
+                // "Venue: The Rock Club" under a tier heading (or under a gig)
                 var venue = Regex.Match(trimmed, @"^venue\s*:\s*(.+)$", RegexOptions.IgnoreCase);
                 if (venue.Success)
                 {
-                    if (current is not null)
+                    string venueName = TrimEndPunctuation(venue.Groups[1].Value);
+                    if (currentGig is not null)
                     {
-                        current.Venue = TrimEndPunctuation(venue.Groups[1].Value);
+                        currentGig.Venue = venueName;
+                    }
+                    else if (current is not null)
+                    {
+                        current.Venue = venueName;
                     }
 
                     continue;
@@ -168,6 +236,7 @@ namespace YARG.Career
                     if (parts.Any(part => ParseSongs(StripEncore(part, out _)).Count > 0))
                     {
                         current = NewTier(tiers, inline.Groups[1].Value);
+                        currentGig = null;
                         foreach (var part in parts)
                         {
                             AddSong(StripEncore(part, out bool isEncore), isEncore);
@@ -181,14 +250,48 @@ namespace YARG.Career
                 {
                     // A line that isn't a song starts a new tier
                     current = NewTier(tiers, trimmed.TrimEnd(':'));
+                    currentGig = null;
                     continue;
                 }
 
                 AddSong(TrimEndPunctuation(StripEncore(trimmed, out bool lineIsEncore)), lineIsEncore);
             }
 
-            return tiers.Where(t => t.Songs.Count > 0 || t.Encore is not null).ToList();
+            return tiers.Where(t => t.Songs.Count > 0 || t.Encore is not null || t.Gigs is { Count: > 0 }).ToList();
         }
+
+        private static void ApplyGigSetting(CareerGig gig, string setting, string value)
+        {
+            switch (setting)
+            {
+                case "challenge":
+                    gig.Challenge = CareerSpades.Parse(value)
+                        ?? throw new FormatException($"'{value}' isn't a road challenge. Use Overdrive Overdose, Streakmania, " +
+                            "All for One, Overdrive Streak, Overdrive Chain or Share the Spotlight.");
+                    break;
+                case "choose":
+                    gig.Choose = int.TryParse(value, out int choose) ? choose : 0;
+                    break;
+                case "random":
+                    gig.Random = int.TryParse(value, out int random) ? random : 0;
+                    break;
+                case "mystery":
+                    gig.Mystery = IsYes(value);
+                    break;
+                case "medals":
+                    var numbers = Regex.Matches(value, @"\d+").Cast<Match>().Select(m => int.Parse(m.Value)).ToList();
+                    if (numbers.Count != 3)
+                    {
+                        throw new FormatException($"Medals needs three numbers (bronze/silver/gold), not '{value}'.");
+                    }
+
+                    gig.Medals = new CareerMedalThresholds { Bronze = numbers[0], Silver = numbers[1], Gold = numbers[2] };
+                    break;
+            }
+        }
+
+        private static bool IsYes(string value) =>
+            value.Trim().ToLowerInvariant() is "yes" or "true" or "y" or "on" or "1";
 
         private static CareerTier NewTier(List<CareerTier> tiers, string heading)
         {

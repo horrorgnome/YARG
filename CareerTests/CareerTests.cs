@@ -750,3 +750,128 @@ namespace CareerTests
         }
     }
 }
+
+namespace CareerTests
+{
+    using System.Collections.Generic;
+    using System.Linq;
+    using NUnit.Framework;
+    using YARG.Career;
+    using YARG.Core;
+
+    public class RoadChallengeTests
+    {
+        private static CareerPlayStats Player(int stars, int hit = 100, int total = 100, int combo = 50, int od = 0, double odSeconds = 0) =>
+            new() { Stars = stars, NotesHit = hit, TotalNotes = total, MaxCombo = combo, OverdriveActivations = od, SecondsInOverdrive = odSeconds };
+
+        [Test]
+        public void SongSpadesAreBandStarsPlusChallengeBonus()
+        {
+            var band = new List<CareerPlayStats> { Player(5, od: 2), Player(4, od: 2) };
+            Assert.Multiple(() =>
+            {
+                // Average of 5 and 4 stars, rounded down
+                Assert.That(CareerSpades.BandStars(band), Is.EqualTo(4));
+                // 4 deployments in total reaches the 4th default goal
+                Assert.That(CareerSpades.BonusSpades(RoadChallenge.OverdriveOverdose, null, band), Is.EqualTo(4));
+                Assert.That(CareerSpades.SongSpades(RoadChallenge.OverdriveOverdose, null, band), Is.EqualTo(8));
+                Assert.That(CareerSpades.SongSpades(RoadChallenge.None, null, band), Is.EqualTo(4));
+                // All for One is scored on the weakest player
+                var uneven = new List<CareerPlayStats> { Player(5, hit: 100), Player(5, hit: 84) };
+                Assert.That(CareerSpades.BonusSpades(RoadChallenge.AllForOne, null, uneven), Is.EqualTo(1));
+                // Custom goals
+                Assert.That(CareerSpades.BonusSpades(RoadChallenge.OverdriveOverdose, new double[] { 10 }, band), Is.EqualTo(0));
+                // Gold stars count as 5
+                Assert.That(CareerSpades.BandStars(new List<CareerPlayStats> { Player(6) }), Is.EqualTo(5));
+            });
+        }
+
+        [Test]
+        public void MedalsDefaultToSpadesPerSong()
+        {
+            var thresholds = CareerSpades.GetMedalThresholds(null, 3);
+            Assert.Multiple(() =>
+            {
+                Assert.That((thresholds.Bronze, thresholds.Silver, thresholds.Gold), Is.EqualTo((12, 18, 24)));
+                Assert.That(CareerSpades.Medal(17, thresholds), Is.EqualTo(CareerMedal.Bronze));
+                Assert.That(CareerSpades.Medal(24, thresholds), Is.EqualTo(CareerMedal.Gold));
+                Assert.That(CareerSpades.Medal(3, thresholds), Is.EqualTo(CareerMedal.None));
+            });
+        }
+
+        [Test]
+        public void TextFileWithGigsAndChallenges()
+        {
+            string text = string.Join("\n",
+                "preset: RB3",
+                "gigsToBeat: 1",
+                "1. First Stop",
+                "Venue: Some Club",
+                "Gig: Fixed Set",
+                "Challenge: Overdrive Overdose",
+                "Song A - Band A",
+                "Song B - Band B",
+                "Gig: Pick Three",
+                "Choose: 3",
+                "Gig: Surprise",
+                "Random: 2",
+                "Challenge: streakmania",
+                "Medals: 5/10/15",
+                "2. Second Stop",
+                "Gig: Only Gig",
+                "Mystery: yes",
+                "Song C - Band C");
+
+            var career = CareerTextImporter.Parse("Rock Band 3", text);
+            var first = career.Tiers[0];
+            Assert.Multiple(() =>
+            {
+                Assert.That(career.UsesSpades, Is.True);
+                Assert.That(first.Venue, Is.EqualTo("Some Club"));
+                Assert.That(first.Gigs!.Select(g => g.Name), Is.EqualTo(new[] { "Fixed Set", "Pick Three", "Surprise" }));
+                Assert.That(first.Gigs![0].Challenge, Is.EqualTo(RoadChallenge.OverdriveOverdose));
+                Assert.That(first.Gigs![0].Songs.Select(s => s.Name), Is.EqualTo(new[] { "Song A", "Song B" }));
+                Assert.That(first.Gigs![1].Choose, Is.EqualTo(3));
+                Assert.That(first.Gigs![2].Random, Is.EqualTo(2));
+                Assert.That(first.Gigs![2].Challenge, Is.EqualTo(RoadChallenge.Streakmania));
+                Assert.That(first.Gigs![2].Medals!.Gold, Is.EqualTo(15));
+                Assert.That(first.RequiredGigs(Difficulty.Expert), Is.EqualTo(1));
+                Assert.That(career.Tiers[1].Gigs![0].Mystery, Is.True);
+                Assert.That(first.Songs, Is.Empty);
+            });
+
+            // Finishing any one gig at the first stop opens the second stop, and spades add up
+            string fixedKey = CareerGig.MakeKey(first, first.Gigs![0]);
+            var state = CareerRules.Evaluate(career, Difficulty.Expert, (_, _) => null, null,
+                (key, _) => key == fixedKey ? new CareerSongResult { BestStars = 10, BestSpades = 17 } : null);
+            Assert.Multiple(() =>
+            {
+                Assert.That(state.Tiers[0].IsComplete, Is.True);
+                Assert.That(state.Tiers[1].IsUnlocked, Is.True);
+                Assert.That(state.TotalSpades, Is.EqualTo(17));
+                // 2 songs: silver at 12, gold at 16
+                Assert.That(state.Tiers[0].Gigs[0].Medal, Is.EqualTo(CareerMedal.Gold));
+            });
+        }
+
+        [Test]
+        public void BonusSongsCostCashByDefault()
+        {
+            string text = string.Join("\n",
+                "Opening: Song A - Band A; Song B - Band B",
+                "Bonus songs:",
+                "Extra - Band X");
+            var career = CareerTextImporter.Parse("Guitar Hero II", text);
+            Assert.Multiple(() =>
+            {
+                Assert.That(career.Store!.Single().Price, Is.EqualTo(1000));
+                Assert.That(career.CashPerStar!.Get(Difficulty.Easy), Is.EqualTo(0));
+                Assert.That(career.CashPerStar!.Get(Difficulty.Expert), Is.EqualTo(50));
+            });
+
+            var custom = CareerTextImporter.Parse("Guitar Hero II", "cash: $75\nprice: $2,500\n" + text);
+            Assert.That(custom.Store!.Single().Price, Is.EqualTo(2500));
+            Assert.That(custom.CashPerStar!.Get(Difficulty.Hard), Is.EqualTo(75));
+        }
+    }
+}

@@ -137,6 +137,7 @@ namespace YARG.Career
             public Difficulty Difficulty;
             public int Stars;
             public int Score;
+            public CareerPlayStats? Stats;
         }
 
         /// <summary>
@@ -160,7 +161,8 @@ namespace YARG.Career
         /// <summary>
         /// Adds a finished song to the active gig. When the last song is done, saves the gig.
         /// </summary>
-        private static void RecordGigSong(CareerDefinition career, SongEntry song, List<PlayerScoreRecord> playerScores)
+        private static void RecordGigSong(CareerDefinition career, SongEntry song, List<PlayerScoreRecord> playerScores,
+            IReadOnlyDictionary<Guid, CareerPlayStats>? playStats)
         {
             var gig = ActiveGig;
             if (gig is null)
@@ -188,6 +190,7 @@ namespace YARG.Career
                     Difficulty = score.Difficulty,
                     Stars = score.Stars.GetStarCount(),
                     Score = score.Score,
+                    Stats = playStats is not null && playStats.TryGetValue(score.PlayerId, out var stats) ? stats : null,
                 };
             }
 
@@ -202,6 +205,16 @@ namespace YARG.Career
             if (Enumerable.Range(0, gig.Songs.Count).Any(i => !gig.Results.ContainsKey(i)))
             {
                 return;
+            }
+
+            // Road challenge spades are earned by the whole band, song by song
+            int spades = 0;
+            foreach (var songResults in gig.Results.Values)
+            {
+                var band = songResults.Values
+                    .Select(r => r.Stats ?? new CareerPlayStats { Stars = r.Stars })
+                    .ToList();
+                spades += CareerSpades.SongSpades(gig.Gig.Challenge, gig.Gig.BonusSpades, band);
             }
 
             // Every song was played: total up each player's stars and save the gig
@@ -228,10 +241,21 @@ namespace YARG.Career
                 int score = perSong.Sum(r => r.Score);
 
                 var before = GetState(career, playerId, difficulty);
-                changed |= Progress.RecordGig(career.Id, playerId, difficulty, gig.Key, stars, score);
+                changed |= Progress.RecordGig(career.Id, playerId, difficulty, gig.Key, stars, score,
+                    career.UsesSpades ? spades : 0);
                 var after = GetState(career, playerId, difficulty);
 
-                ToastManager.ToastSuccess($"Gig complete: {gig.Gig.Name}, {stars} stars!");
+                if (career.UsesSpades)
+                {
+                    var thresholds = CareerSpades.GetMedalThresholds(gig.Gig.Medals, gig.Songs.Count);
+                    var medal = CareerSpades.Medal(spades, thresholds);
+                    string medalText = medal == CareerMedal.None ? "no medal" : $"{medal} medal";
+                    ToastManager.ToastSuccess($"Gig complete: {gig.Gig.Name}, {spades} spades ({medalText})!");
+                }
+                else
+                {
+                    ToastManager.ToastSuccess($"Gig complete: {gig.Gig.Name}, {stars} stars!");
+                }
                 AnnounceUnlocks(before, after);
             }
 
@@ -403,7 +427,9 @@ namespace YARG.Career
         /// <summary>
         /// Called when a song finishes. Saves results if the song is part of the active career.
         /// </summary>
-        public static void RecordResults(SongEntry song, IEnumerable<PlayerScoreRecord> playerScores)
+        /// <param name="playStats">Optional per-player stats, used by road challenge goals.</param>
+        public static void RecordResults(SongEntry song, IEnumerable<PlayerScoreRecord> playerScores,
+            IReadOnlyDictionary<Guid, CareerPlayStats>? playStats = null)
         {
             var career = ActiveCareer;
             if (career is null || !IsCareerActive)
@@ -412,7 +438,7 @@ namespace YARG.Career
             }
 
             var scores = playerScores.ToList();
-            RecordGigSong(career, song, scores);
+            RecordGigSong(career, song, scores, playStats);
             playerScores = scores;
 
             var candidates = career.AllSongs().Concat(career.Store ?? new List<CareerStoreItem>()).ToList();

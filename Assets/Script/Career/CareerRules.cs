@@ -27,8 +27,12 @@ namespace YARG.Career
         /// <summary>False for a mystery setlist that hasn't been played yet.</summary>
         public bool IsRevealed;
 
-        /// <summary>For a make-your-own setlist: the songs the player can pick from.</summary>
+        /// <summary>For a make-your-own or random setlist: the songs to pick from.</summary>
         public List<CareerSongRef> Pool = new();
+
+        public int BestSpades => Result?.BestSpades ?? 0;
+        public CareerMedalThresholds MedalThresholds = new();
+        public CareerMedal Medal;
     }
 
     public class CareerTierState
@@ -67,6 +71,9 @@ namespace YARG.Career
 
         /// <summary>Cash earned on every difficulty, minus what was spent in the store.</summary>
         public int Cash;
+
+        /// <summary>Best spades from every gig, on this difficulty.</summary>
+        public int TotalSpades;
 
         public bool IsComplete => Tiers.Count > 0 && Tiers.All(t => t.IsComplete);
     }
@@ -197,15 +204,19 @@ namespace YARG.Career
                         IsRevealed = !gig.Mystery || result is not null,
                     };
 
-                    if (gigState.IsUnlocked && gig.Choose <= 0)
+                    if (gigState.IsUnlocked && gig.Choose <= 0 && gig.Random <= 0)
                     {
                         AddUnlocked(unlockedSongs, gig.Songs);
                     }
 
-                    if (gig.Choose > 0)
+                    if (gig.Choose > 0 || gig.Random > 0)
                     {
                         gigState.Pool = gig.Songs.Count > 0 ? gig.Songs.ToList() : unlockedSongs.ToList();
                     }
+
+                    gigState.MedalThresholds = CareerSpades.GetMedalThresholds(gig.Medals, Math.Max(1, gig.SetlistLength));
+                    gigState.Medal = result is null ? CareerMedal.None : CareerSpades.Medal(result.BestSpades, gigState.MedalThresholds);
+                    state.TotalSpades += gigState.BestSpades;
 
                     if (gigState.IsComplete)
                     {

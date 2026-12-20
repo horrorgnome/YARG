@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using YARG.Core;
 using YARG.Core.Song;
@@ -197,6 +198,34 @@ namespace YARG.Career
         public int Choose;
 
         /// <summary>
+        /// Random setlist: if above 0, this many songs are picked at random from
+        /// <see cref="Songs"/> (or every song unlocked so far) when the gig starts.
+        /// </summary>
+        [JsonProperty("random")]
+        public int Random;
+
+        /// <summary>
+        /// Rock Band 3 style road challenge goal, which earns bonus spades on every song.
+        /// </summary>
+        [JsonProperty("challenge")]
+        public RoadChallenge Challenge;
+
+        /// <summary>
+        /// Optional: the goals for 1 to 5 bonus spades on each song, replacing the defaults.
+        /// </summary>
+        [JsonProperty("bonusSpades", NullValueHandling = NullValueHandling.Ignore)]
+        public double[]? BonusSpades;
+
+        /// <summary>
+        /// Optional: spades needed for bronze, silver and gold. Defaults to 4, 6 and 8 per song.
+        /// </summary>
+        [JsonProperty("medals", NullValueHandling = NullValueHandling.Ignore)]
+        public CareerMedalThresholds? Medals;
+
+        /// <summary>How many songs this gig plays.</summary>
+        public int SetlistLength => Choose > 0 ? Choose : Random > 0 ? Random : Songs.Count;
+
+        /// <summary>
         /// Total career stars needed to open this gig.
         /// </summary>
         [JsonProperty("starsToUnlock")]
@@ -287,6 +316,14 @@ namespace YARG.Career
         /// </summary>
         [JsonProperty("store", NullValueHandling = NullValueHandling.Ignore)]
         public List<CareerStoreItem>? Store;
+
+        /// <summary>
+        /// Rock Band 3 style: gigs earn spades and medals. Turned on automatically when any gig has a challenge.
+        /// </summary>
+        [JsonProperty("spades")]
+        public bool Spades;
+
+        public bool UsesSpades => Spades || Tiers.Any(t => t.Gigs?.Any(g => g.Challenge != RoadChallenge.None) == true);
 
         public bool HasEncores(Difficulty difficulty) => NoEncoresOn is null || !NoEncoresOn.Contains(difficulty);
 

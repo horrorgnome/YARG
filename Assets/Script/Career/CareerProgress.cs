@@ -17,6 +17,10 @@ namespace YARG.Career
 
         [JsonProperty("score")]
         public int BestScore;
+
+        /// <summary>Gigs only: best spades.</summary>
+        [JsonProperty("spades", DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public int BestSpades;
     }
 
     /// <summary>
@@ -48,9 +52,18 @@ namespace YARG.Career
         /// <summary>
         /// Records a finished gig, keeping the best total stars and score.
         /// </summary>
-        public bool RecordGig(string careerId, Guid profileId, Difficulty difficulty, string gigKey, int stars, int score)
+        public bool RecordGig(string careerId, Guid profileId, Difficulty difficulty, string gigKey, int stars, int score,
+            int spades = 0)
         {
-            return RecordInto(Gigs, MakeKey(careerId, profileId, difficulty, gigKey), stars, score);
+            string key = MakeKey(careerId, profileId, difficulty, gigKey);
+            bool improved = RecordInto(Gigs, key, stars, score);
+            if (spades > Gigs[key].BestSpades)
+            {
+                Gigs[key].BestSpades = spades;
+                improved = true;
+            }
+
+            return improved;
         }
 
         public static string MakeProfileKey(string careerId, Guid profileId) => $"{careerId}|{profileId:N}";

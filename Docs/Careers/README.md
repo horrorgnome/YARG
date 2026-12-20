@@ -63,7 +63,34 @@ Opening Licks: "Song" — Artist; "Song" — Artist; encore: "Song" — Artist.
 
 Several songs by one artist can share a line (`"A," "B," and "C" — Artist`). A `guitar duel:` or `boss battle:` song is added after the tier's other songs. Hyphens, en dashes and em dashes all work between song and artist, and quotes around song names are removed. A heading with "bonus" in it (like "Bonus tracks:") puts the songs under it in the store.
 
-Optional setting lines, for either layout: `preset:` (GH1, GH2, ..., RB4; otherwise guessed from the file name), `songsToBeat:`, `column:` and `unlock: stars`. Lines starting with `//` are ignored.
+Optional setting lines, for either layout: `preset:` (GH1, GH2, ..., RB4; otherwise guessed from the file name), `songsToBeat:`, `gigsToBeat:`, `column:`, `unlock: stars`, `spades: yes` (Rock Band 3 road scoring, see below), `cash:` (cash per star) and `price:` (price of every store song). Lines starting with `//` are ignored.
+
+**Money in .txt careers.** If a .txt career has store songs (or a `cash:` line), every star you earn pays cash: $50 per star by default, and nothing on Easy. Every store song costs $1000 by default. Both numbers are guesses, so change them at the top of the file, for example:
+
+```
+cash: 100
+price: 2500
+```
+
+**Gigs in a .txt career.** A `Gig: Name` line starts a gig inside the current tier. The `Song - Artist` lines after it are its setlist, until the next `Gig:` line or tier. Lines that change the gig:
+
+- `Challenge: Overdrive Overdose` sets a road challenge (see below).
+- `Choose: 3` lets you pick 3 songs (make-your-own setlist).
+- `Random: 3` picks 3 random songs from the songs unlocked so far.
+- `Mystery: yes` hides the setlist until you've played it once.
+- `Medals: 12/18/24` sets the bronze/silver/gold spade goals.
+
+```
+spades: yes
+1. Small Club
+Venue: The Dive Bar
+Gig: Opening Night
+Challenge: Streakmania
+Song A - Band A
+Song B - Band B
+Gig: Fan Requests
+Random: 3
+```
 
 ## File format
 
@@ -110,6 +137,25 @@ A tier can have `gigs` as well as (or instead of) `songs`. A gig is a setlist pl
 On the tier, `gigsToBeat` sets how many gigs finish the tier (default: all of them). It can be one number or one per difficulty. If the tier has an encore, it opens once enough songs and gigs are done.
 
 See [`example-rb-tour.json`](example-rb-tour.json) for a full example.
+
+### Road challenges, spades and medals (Rock Band 3 style)
+
+Set `"spades": true` on the career (or `spades: yes` in a .txt) to score gigs the way Rock Band 3's road does. Each song in a gig earns spades:
+
+- one spade per band star (the players' stars averaged and rounded down, up to 5), and
+- up to 5 bonus spades from the gig's `challenge`.
+
+A gig's spades decide its medal: bronze, silver or gold. By default the medals need 4, 6 and 8 spades per song in the gig. Set `medals` on a gig (`{ "bronze": 12, "silver": 18, "gold": 24 }`) to change them. Playing a gig again keeps your best spades.
+
+| `challenge` | Bonus spades for |
+|---|---|
+| `OverdriveOverdose` | Overdrive activations by the whole band (1, 2, 3, 4, 6 for 1 to 5 spades). |
+| `Streakmania` | Longest streaks, as a share of each player's notes, averaged over the band. |
+| `AllForOne` | The lowest accuracy in the band (80%, 85%, 90%, 95%, 98%). |
+| `OverdriveStreak`, `OverdriveChain` | Seconds the band spends in overdrive (10, 20, 30, 45, 60). YARG can't tell chained overdrive apart, so both use total time. |
+| `ShareTheSpotlight` | Share of players with a long streak (at least a quarter of their notes). |
+
+All of these numbers are best guesses, because Rock Band 3's real ones aren't published. A gig can set its own five goals with `"bonusSpades": [1, 2, 3, 4, 6]`. A gig can also have `"random": 3` to pick 3 random songs from the songs unlocked so far.
 
 ### Values that change with difficulty
 

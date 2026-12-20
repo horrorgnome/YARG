@@ -168,6 +168,11 @@ namespace YARG.Menu.MusicLibrary
                 summary += $", ${state.Cash}";
             }
 
+            if (career.UsesSpades)
+            {
+                summary += $", {state.TotalSpades} spades";
+            }
+
             list.Add(new SortHeaderViewType(summary + ")", 0, null, Array.Empty<SongEntry>()));
 
             _totalSongCount = 0;
@@ -297,11 +302,40 @@ namespace YARG.Menu.MusicLibrary
                 return;
             }
 
-            string best = gigState.Result is { } result ? $"  (best: {result.BestStars} stars)" : string.Empty;
+            string best = string.Empty;
+            if (gigState.Result is { } result)
+            {
+                best = career.UsesSpades
+                    ? $"  (best: {result.BestSpades} spades{(gigState.Medal == CareerMedal.None ? "" : ", " + gigState.Medal)})"
+                    : $"  (best: {result.BestStars} stars)";
+            }
+
+            if (gig.Challenge != RoadChallenge.None)
+            {
+                var medals = gigState.MedalThresholds;
+                title += $" [{CareerSpades.DisplayName(gig.Challenge)}]";
+                best += $"  Gold: {medals.Gold} spades";
+            }
 
             if (gig.Choose > 0)
             {
                 AddChooseGig(list, career, gigState, title, best);
+                return;
+            }
+
+            if (gig.Random > 0)
+            {
+                int count = Math.Min(gig.Random, gigState.Pool.Count);
+                list.Add(new ButtonViewType($"Play gig: {title} ({count} random songs){best}", CAREER_ICON, () =>
+                {
+                    // Only pick songs that are in the library
+                    var picks = gigState.Pool
+                        .Where(s => CareerManager.FindSong(s) is not null)
+                        .OrderBy(_ => UnityEngine.Random.value)
+                        .Take(count)
+                        .ToList();
+                    StartCareerGig(career, gigState, picks);
+                }, CAREER_GIG_ID, "Random setlist"));
                 return;
             }
 
