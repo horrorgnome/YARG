@@ -232,73 +232,91 @@ namespace YARG.Career
 
         private static List<CareerTier> ParseTable(List<string> lines, string? tierColumnName)
         {
-            // Find the header row: the first row with a title column and an artist column
-            int headerIndex = -1;
-            int titleCol = -1, artistCol = -1, tierCol = -1;
-            for (int i = 0; i < lines.Count && headerIndex < 0; i++)
+            // A header row is one with a title column and an artist column. A page can have several
+            // tables (for example career songs, then bonus songs), each with its own header row.
+            // Rows under a header with no tier column become store songs.
+            bool TryReadHeader(string line, out int title, out int artist, out int tier)
             {
-                var cells = lines[i].Split('\t').Select(c => c.Trim().ToLowerInvariant()).ToArray();
-                titleCol = Array.FindIndex(cells, c => c.Contains("title") || c == "song" || c == "song name" || c == "name");
-                artistCol = Array.FindIndex(cells, c => c.Contains("artist") || c.Contains("band") || c.Contains("performer"));
-                if (titleCol < 0 || artistCol < 0)
+                var cells = line.Split('\t').Select(c => CleanCell(c).ToLowerInvariant()).ToArray();
+                title = Array.FindIndex(cells, c => c.Contains("title") || c == "song" || c == "song name" || c == "name");
+                artist = Array.FindIndex(cells, c => c.Contains("artist") || c.Contains("band") || c.Contains("performer"));
+                tier = -1;
+                if (title < 0 || artist < 0)
+                {
+                    return false;
+                }
+
+                if (!string.IsNullOrWhiteSpace(tierColumnName))
+                {
+                    string wanted = tierColumnName!.Trim().ToLowerInvariant();
+                    tier = Array.FindIndex(cells, c => c.Contains(wanted));
+                }
+
+                if (tier < 0)
+                {
+                    tier = Array.FindIndex(cells, c =>
+                        c.Contains("tier") || c.Contains("setlist") || c.Contains("venue") || c.Contains("gig") || c.Contains("career"));
+                }
+
+                return true;
+            }
+
+            int titleCol = -1, artistCol = -1, tierCol = -1;
+            bool foundHeader = false, foundTierColumn = false;
+            var byTier = new Dictionary<string, CareerTier>(StringComparer.OrdinalIgnoreCase);
+            var firstSeen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var line in lines)
+            {
+                if (TryReadHeader(line, out int title, out int artist, out int tier))
+                {
+                    (titleCol, artistCol, tierCol) = (title, artist, tier);
+                    foundHeader = true;
+                    foundTierColumn |= tier >= 0;
+                    continue;
+                }
+
+                if (!foundHeader)
                 {
                     continue;
                 }
 
-                headerIndex = i;
-                if (!string.IsNullOrWhiteSpace(tierColumnName))
-                {
-                    string wanted = tierColumnName!.Trim().ToLowerInvariant();
-                    tierCol = Array.FindIndex(cells, c => c.Contains(wanted));
-                }
-
-                if (tierCol < 0)
-                {
-                    tierCol = Array.FindIndex(cells, c =>
-                        c.Contains("tier") || c.Contains("setlist") || c.Contains("venue") || c.Contains("gig") || c.Contains("career"));
-                }
-            }
-
-            if (headerIndex < 0)
-            {
-                throw new FormatException("Couldn't find the table's header row. It needs a song title column and an artist column.");
-            }
-
-            if (tierCol < 0)
-            {
-                throw new FormatException("Couldn't find a tier column in the table. Add a line \"column: <part of the column's name>\".");
-            }
-
-            var byTier = new Dictionary<string, CareerTier>(StringComparer.OrdinalIgnoreCase);
-            var firstSeen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            for (int i = headerIndex + 1; i < lines.Count; i++)
-            {
-                var cells = lines[i].Split('\t');
-                if (cells.Length <= Math.Max(titleCol, Math.Max(artistCol, tierCol)))
+                var cells = line.Split('\t');
+                if (cells.Length <= Math.Max(titleCol, artistCol))
                 {
                     continue;
                 }
 
                 string name = CleanCell(cells[titleCol]);
-                string artist = CleanCell(cells[artistCol]);
-                if (name.Length == 0 || artist.Length == 0)
+                string artistName = CleanCell(cells[artistCol]);
+                if (name.Length == 0 || artistName.Length == 0)
                 {
                     continue;
                 }
 
-                string tierName = CleanCell(cells[tierCol]);
+                string tierName = tierCol >= 0 && tierCol < cells.Length ? CleanCell(cells[tierCol]) : string.Empty;
                 if (tierName.Length == 0 || tierName.All(c => c is '-' or '—' or '–' or ' '))
                 {
                     tierName = BONUS;
                 }
 
-                if (!byTier.TryGetValue(tierName, out var tier))
+                if (!byTier.TryGetValue(tierName, out var tierEntry))
                 {
-                    byTier[tierName] = tier = new CareerTier { Name = tierName };
+                    byTier[tierName] = tierEntry = new CareerTier { Name = tierName };
                     firstSeen[tierName] = firstSeen.Count;
                 }
 
-                tier.Songs.Add(new CareerSongRef { Name = name, Artist = artist });
+                tierEntry.Songs.Add(new CareerSongRef { Name = name, Artist = artistName });
+            }
+
+            if (!foundHeader)
+            {
+                throw new FormatException("Couldn't find the table's header row. It needs a song title column and an artist column.");
+            }
+
+            if (!foundTierColumn)
+            {
+                throw new FormatException("Couldn't find a tier column in the table. Add a line \"column: <part of the column's name>\".");
             }
 
             var ordered = byTier

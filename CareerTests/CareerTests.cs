@@ -641,6 +641,25 @@ namespace CareerTests
         }
 
         [Test]
+        public void ReadsCareerTableThenBonusTable()
+        {
+            string text = string.Join("\n",
+                "Song title\tArtist\tYear\tTier",
+                "\"Beta\"\tBand B\t1980\t2. Second",
+                "\"Alpha\"\tBand A\t1970\t1. First",
+                "Bonus songs",
+                "Song title\tArtist\tYear",
+                "\"Extra\"\tBand X\t2005");
+
+            var career = CareerTextImporter.Parse("Guitar Hero", text);
+            Assert.Multiple(() =>
+            {
+                Assert.That(career.Tiers.Select(t => t.Name), Is.EqualTo(new[] { "First", "Second" }));
+                Assert.That(career.Store!.Select(s => s.Name), Is.EqualTo(new[] { "Extra" }));
+            });
+        }
+
+        [Test]
         public void ReadsOneLinePerTierProse()
         {
             string text = string.Join("\n",
