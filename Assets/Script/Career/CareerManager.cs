@@ -73,17 +73,33 @@ namespace YARG.Career
                 return;
             }
 
-            foreach (var path in Directory.EnumerateFiles(CareerDirectory, "*.json").OrderBy(p => p))
+            // Setlist .txt files (for example a table pasted from Wikipedia) are careers too.
+            // A .txt replaces a .json with the same name.
+            var textIds = new HashSet<string>(
+                Directory.EnumerateFiles(CareerDirectory, "*.txt").Select(Path.GetFileNameWithoutExtension),
+                StringComparer.OrdinalIgnoreCase);
+
+            var files = Directory.EnumerateFiles(CareerDirectory, "*.json")
+                .Where(p => !textIds.Contains(Path.GetFileNameWithoutExtension(p)))
+                .Concat(Directory.EnumerateFiles(CareerDirectory, "*.txt"))
+                .OrderBy(p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase);
+
+            foreach (var path in files)
             {
                 string id = Path.GetFileNameWithoutExtension(path);
                 try
                 {
-                    _careers.Add(CareerDefinition.FromJson(id, File.ReadAllText(path)));
+                    string text = File.ReadAllText(path);
+                    _careers.Add(path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                        ? CareerTextImporter.Parse(id, text)
+                        : CareerDefinition.FromJson(id, text));
                 }
                 catch (Exception e)
                 {
                     YargLogger.LogException(e, $"Failed to load career file {path}");
-                    ToastManager.ToastError($"Couldn't read career file '{Path.GetFileName(path)}'. Check it for typos.");
+                    ToastManager.ToastError(e is FormatException
+                        ? $"Couldn't read career file '{Path.GetFileName(path)}': {e.Message}"
+                        : $"Couldn't read career file '{Path.GetFileName(path)}'. Check it for typos.");
                 }
             }
 

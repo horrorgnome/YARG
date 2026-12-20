@@ -28,6 +28,34 @@ Other details:
 - Folders with "tutorial" in the name are skipped.
 - A career with the same name as one you already have is skipped, so your edits are never overwritten. To make one again, delete its file from the careers folder first.
 
+## Making a career from a pasted setlist (.txt)
+
+You can also make a career from a plain text file, without writing JSON. Save it in the careers folder as `<career name>.txt`, then pick **Reload career files**. A `.txt` replaces a `.json` with the same name, so `Guitar Hero II.txt` takes over from the `Guitar Hero II.json` the folder button made. Your progress is kept, because it's saved by name.
+
+**Pasting a table** (for example a game's setlist table on Wikipedia):
+
+1. Select the whole table on the web page, from the header row to the last row, and copy it.
+2. Paste it into Notepad and save it in the careers folder, for example as `Guitar Hero II.txt`.
+
+The table needs a song title column, an artist column and a tier column. Tiers are put in order by the number at the start of their name ("5. Return of the Shred"). Songs with no tier ("—") become store songs, with a price of 0 that you can change later. If the table has more than one tier column (for example one per console), add a line at the top saying which one to use, such as `column: Xbox 360`. Inside each tier, songs stay in the table's order, so set the encores yourself if you want them.
+
+**Writing a list** works too:
+
+```
+preset: GH2
+songsToBeat: 4
+1. Opening Licks
+Song Title - Artist
+Another Song - Another Artist
+Encore: Encore Song - Encore Artist
+2. Amp Warmers
+...
+```
+
+A line on its own is a tier name. `Song - Artist` lines are its songs, in order. `Encore:` marks the encore.
+
+Optional setting lines, for either layout: `preset:` (GH1, GH2, ..., RB4; otherwise guessed from the file name), `songsToBeat:`, `column:` and `unlock: stars`. Lines starting with `//` are ignored.
+
 ## File format
 
 Start from [`example-career.json`](example-career.json). Every field:

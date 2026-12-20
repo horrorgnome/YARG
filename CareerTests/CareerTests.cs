@@ -575,3 +575,77 @@ namespace CareerTests
             CareerGenerator.GuessEnginePreset(folder, new[] { Song("x", "x", source) });
     }
 }
+
+namespace CareerTests
+{
+    using System.Linq;
+    using NUnit.Framework;
+    using YARG.Career;
+
+    public class CareerTextImporterTests
+    {
+        [Test]
+        public void ReadsPastedTableInTierOrder()
+        {
+            // Same shape as a table copied from a web page: tabs between columns, rows sorted by title
+            string text = string.Join("\n",
+                "Year\tSong title\tArtist\tOriginal Master Recording\tPlayStation 2 Tier\tXbox 360 Tier",
+                "1976\t\"Alpha\"\tBand A\tNo\t2. Second Tier\t2. Second Tier",
+                "1980\t\"Bravo\"[a]\tBand B\tYes\t1. First Tier\t1. First Tier",
+                "1990\t\"Charlie\"\tBand C\tYes\t—\t3. Xbox Only",
+                "1991\t\"Delta\"^a\tBand D\tYes\t1. First Tier\t1. First Tier",
+                "1992\t\"Echo\"\tBand E\tYes\t10. Last Tier\t10. Last Tier");
+
+            var career = CareerTextImporter.Parse("Guitar Hero II", text);
+            Assert.Multiple(() =>
+            {
+                Assert.That(career.EnginePreset, Is.EqualTo("GH2"));
+                Assert.That(career.Tiers.Select(t => t.Name), Is.EqualTo(new[] { "First Tier", "Second Tier", "Last Tier" }));
+                Assert.That(career.Tiers[0].Songs.Select(s => s.Name), Is.EqualTo(new[] { "Bravo", "Delta" }));
+                Assert.That(career.Tiers[0].Songs[0].Artist, Is.EqualTo("Band B"));
+                Assert.That(career.Store!.Select(s => s.Name), Is.EqualTo(new[] { "Charlie" }));
+            });
+
+            // Picking the other platform's column
+            var xbox = CareerTextImporter.Parse("Guitar Hero II", "column: Xbox 360\n" + text);
+            Assert.That(xbox.Tiers.Select(t => t.Name), Is.EqualTo(new[] { "First Tier", "Second Tier", "Xbox Only", "Last Tier" }));
+            Assert.That(xbox.Store, Is.Empty);
+        }
+
+        [Test]
+        public void ReadsSimpleList()
+        {
+            string text = string.Join("\n",
+                "// my GH3 career",
+                "preset: GH3",
+                "songsToBeat: 3",
+                "1. Starting Out Small",
+                "Song One - Artist One",
+                "2. Song - Two - Artist Two",
+                "Encore: Big Finish - Artist Three",
+                "",
+                "2. Your First Real Gig",
+                "Another Song - Artist Four");
+
+            var career = CareerTextImporter.Parse("whatever", text);
+            Assert.Multiple(() =>
+            {
+                Assert.That(career.EnginePreset, Is.EqualTo("GH3"));
+                Assert.That(career.Tiers, Has.Count.EqualTo(2));
+                Assert.That(career.Tiers[0].Name, Is.EqualTo("Starting Out Small"));
+                Assert.That(career.Tiers[0].Songs.Select(s => s.Name), Is.EqualTo(new[] { "Song One", "Song - Two" }));
+                Assert.That(career.Tiers[0].Encore!.Artist, Is.EqualTo("Artist Three"));
+                Assert.That(career.Tiers[0].RequiredSongs(YARG.Core.Difficulty.Expert), Is.EqualTo(2));
+                Assert.That(career.Tiers[1].Songs[0].Name, Is.EqualTo("Another Song"));
+            });
+        }
+
+        [Test]
+        public void TableWithoutTierColumnExplainsTheProblem()
+        {
+            var e = Assert.Throws<System.FormatException>(() =>
+                CareerTextImporter.Parse("x", "Song title\tArtist\nA\tB"));
+            Assert.That(e!.Message, Does.Contain("tier column"));
+        }
+    }
+}
