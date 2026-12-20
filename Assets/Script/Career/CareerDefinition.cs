@@ -47,6 +47,12 @@ namespace YARG.Career
         /// <summary>
         /// A stable key used to store progress for this song.
         /// </summary>
+        /// <summary>
+        /// A price written next to the song in a .txt career's bonus list, if any.
+        /// </summary>
+        [JsonIgnore]
+        public int? ListedPrice;
+
         [JsonIgnore]
         public string Key => !string.IsNullOrWhiteSpace(Hash)
             ? "hash:" + Hash!.Trim().ToLowerInvariant()
@@ -304,6 +310,47 @@ namespace YARG.Career
         /// </summary>
         [JsonProperty("cashPerStar", NullValueHandling = NullValueHandling.Ignore)]
         public DifficultyValue? CashPerStar;
+
+        /// <summary>
+        /// Optional, Guitar Hero style: cash for a song's star rating, such as 3 stars = 100, 4 = 350, 5 = 750.
+        /// Only a song's best rating pays, so improving from 3 to 4 stars pays the difference.
+        /// Can differ per difficulty. Used instead of <see cref="CashPerStar"/> for single songs.
+        /// </summary>
+        [JsonProperty("cashForStars", NullValueHandling = NullValueHandling.Ignore)]
+        public Dictionary<int, DifficultyValue>? CashForStars;
+
+        /// <summary>
+        /// Optional: cash for finishing a tier, paid once per difficulty.
+        /// </summary>
+        [JsonProperty("tierBonus", NullValueHandling = NullValueHandling.Ignore)]
+        public DifficultyValue? TierBonus;
+
+        public bool EarnsCash => CashPerStar is not null || CashForStars is { Count: > 0 } || TierBonus is not null;
+
+        /// <summary>
+        /// Cash a single song pays for its best star rating on a difficulty.
+        /// </summary>
+        public int CashForSong(int stars, Difficulty difficulty)
+        {
+            if (CashForStars is { Count: > 0 })
+            {
+                // The highest rating at or below the song's stars
+                int best = 0;
+                int bestStars = -1;
+                foreach (var pair in CashForStars)
+                {
+                    if (pair.Key <= stars && pair.Key > bestStars)
+                    {
+                        bestStars = pair.Key;
+                        best = pair.Value?.Get(difficulty) ?? 0;
+                    }
+                }
+
+                return best;
+            }
+
+            return stars * (CashPerStar?.Get(difficulty) ?? 0);
+        }
 
         /// <summary>
         /// Optional: fans earned for each star, used by Rock Band style careers.

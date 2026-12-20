@@ -865,13 +865,52 @@ namespace CareerTests
             Assert.Multiple(() =>
             {
                 Assert.That(career.Store!.Single().Price, Is.EqualTo(1000));
-                Assert.That(career.CashPerStar!.Get(Difficulty.Easy), Is.EqualTo(0));
-                Assert.That(career.CashPerStar!.Get(Difficulty.Expert), Is.EqualTo(50));
+                // Guitar Hero pays by star rating
+                Assert.That(career.CashPerStar, Is.Null);
+                Assert.That(career.CashForSong(2, Difficulty.Expert), Is.EqualTo(0));
+                Assert.That(career.CashForSong(3, Difficulty.Expert), Is.EqualTo(100));
+                Assert.That(career.CashForSong(4, Difficulty.Easy), Is.EqualTo(350));
+                Assert.That(career.CashForSong(5, Difficulty.Expert), Is.EqualTo(750));
             });
 
             var custom = CareerTextImporter.Parse("Guitar Hero II", "cash: $75\nprice: $2,500\n" + text);
             Assert.That(custom.Store!.Single().Price, Is.EqualTo(2500));
             Assert.That(custom.CashPerStar!.Get(Difficulty.Hard), Is.EqualTo(75));
+        }
+
+        [Test]
+        public void StarRatingCashTierBonusAndListedPrices()
+        {
+            string text = string.Join("\n",
+                "cash: 3 stars $200, 4 stars $400, 5 stars $1,000",
+                "tierBonus: $500",
+                "Opening: Song A - Band A; Song B - Band B",
+                "Bonus songs:",
+                "Extra - Band X - $2,000",
+                "Other (Live) - Band Y ($3000)",
+                "Cheap - Band Z");
+            var career = CareerTextImporter.Parse("Guitar Hero II", text);
+            Assert.Multiple(() =>
+            {
+                Assert.That(career.CashForSong(4, Difficulty.Hard), Is.EqualTo(400));
+                Assert.That(career.CashForSong(5, Difficulty.Hard), Is.EqualTo(1000));
+                Assert.That(career.Store!.Select(i => i.Name), Is.EqualTo(new[] { "Extra", "Other (Live)", "Cheap" }));
+                Assert.That(career.Store!.Select(i => i.Price), Is.EqualTo(new[] { 2000, 3000, 1000 }));
+            });
+
+            var slashes = CareerTextImporter.Parse("Guitar Hero", "cash: 100/350/750\n" + text.Substring(text.IndexOf('\n') + 1));
+            Assert.That(slashes.CashForSong(3, Difficulty.Expert), Is.EqualTo(100));
+
+            // One tier finished on Expert (both songs at 4 stars, no encore) and one song at 5 stars on Hard
+            var results = new Dictionary<(string, Difficulty), CareerSongResult>
+            {
+                [(career.Tiers[0].Songs[0].Key, Difficulty.Expert)] = new CareerSongResult { BestStars = 4 },
+                [(career.Tiers[0].Songs[1].Key, Difficulty.Expert)] = new CareerSongResult { BestStars = 4 },
+                [(career.Tiers[0].Songs[0].Key, Difficulty.Hard)] = new CareerSongResult { BestStars = 5 },
+            };
+            var state = CareerRules.Evaluate(career, Difficulty.Expert,
+                (song, difficulty) => results.TryGetValue((song.Key, difficulty), out var r) ? r : null);
+            Assert.That(state.Cash, Is.EqualTo(400 + 400 + 500 + 1000));
         }
     }
 }

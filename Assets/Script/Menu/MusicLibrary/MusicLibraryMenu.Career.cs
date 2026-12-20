@@ -163,7 +163,7 @@ namespace YARG.Menu.MusicLibrary
                 summary += $", {state.Fans} fans";
             }
 
-            if (career.CashPerStar is not null)
+            if (career.EarnsCash)
             {
                 summary += $", ${state.Cash}";
             }

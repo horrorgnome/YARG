@@ -65,12 +65,23 @@ Several songs by one artist can share a line (`"A," "B," and "C" — Artist`). A
 
 Optional setting lines, for either layout: `preset:` (GH1, GH2, ..., RB4; otherwise guessed from the file name), `songsToBeat:`, `gigsToBeat:`, `column:`, `unlock: stars`, `spades: yes` (Rock Band 3 road scoring, see below), `cash:` (cash per star) and `price:` (price of every store song). Lines starting with `//` are ignored.
 
-**Money in .txt careers.** If a .txt career has store songs (or a `cash:` line), every star you earn pays cash: $50 per star by default, and nothing on Easy. Every store song costs $1000 by default. Both numbers are guesses, so change them at the top of the file, for example:
+**Money in .txt careers.** A .txt career with bonus songs (or a `cash:` line) earns cash to buy them.
+
+- **Guitar Hero 1, 2 and 3** pay by a song's star rating, like the originals: by default $100 for 3 stars, $350 for 4 and $750 for 5. Only your best rating on each song counts, so going from 3 to 4 stars pays the $250 difference. These amounts come from a player's report on the first game and aren't confirmed.
+- **Other games** pay $50 per star, and nothing on Easy.
+- Bonus songs cost $1000 each unless you write a price.
+
+Lines to change it, at the top of the file:
 
 ```
-cash: 100
-price: 2500
+cash: 100/350/750          (3, 4 and 5 stars)
+cash: 3 stars $100, 4 stars $350, 5 stars $750   (same thing)
+cash: 50                   (one number = cash per star)
+tierBonus: 500             (cash for finishing each tier)
+price: 2500                (price of every bonus song)
 ```
+
+To give one bonus song its own price, put it at the end of its line: `Song - Artist - $2,000` or `Song - Artist ($2000)`. Bought bonus songs don't earn cash. Cash is shared by every difficulty.
 
 **Gigs in a .txt career.** A `Gig: Name` line starts a gig inside the current tier. The `Song - Artist` lines after it are its setlist, until the next `Gig:` line or tier. Lines that change the gig:
 
@@ -105,6 +116,8 @@ Start from [`example-career.json`](example-career.json). Every field:
 | `minimumStarsToBeat` | Stars a song needs to count as beaten. `0` means just finishing it. |
 | `tiers` | The list of tiers, in order. |
 | `noEncoresOn` | Optional. Difficulties with no encores, such as `["easy"]`. On those, beating `songsToBeat` songs finishes the tier. |
+| `cashForStars` | Optional, Guitar Hero style. Cash for a song's best star rating, such as `{ "3": 100, "4": 350, "5": 750 }`. Each amount can also be one per difficulty. Replaces `cashPerStar` for single songs. |
+| `tierBonus` | Optional. Cash for finishing each tier, once per difficulty. |
 | `cashPerStar` | Optional. Cash earned for each star on each song. Cash is shared by every difficulty, so you can spend Medium earnings in the store while playing Expert. Leave it out (or set `"easy": 0`) where a game gave no cash. |
 | `fansPerStar` | Optional. Fans earned for each star on each song, counted per difficulty. Used with `fansToUnlock` in `"stars"` careers. |
 | `store` | Optional. Bonus songs you can buy with career cash. Each one is a song (`name`, `artist`, optional `hash`) plus a `price`. |

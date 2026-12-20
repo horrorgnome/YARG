@@ -94,39 +94,16 @@ namespace YARG.Career
         {
             isBought ??= _ => false;
             getGigResult ??= (_, _) => null;
-            var state = new CareerState { Difficulty = difficulty };
-
-            // Stars from single songs plus stars from finished gigs
-            int StarsOn(Difficulty starDifficulty)
-            {
-                int stars = 0;
-                foreach (var song in career.AllSongs())
-                {
-                    stars += getResult(song, starDifficulty)?.BestStars ?? 0;
-                }
-
-                foreach (var tier in career.Tiers)
-                {
-                    foreach (var gig in tier.Gigs ?? new List<CareerGig>())
-                    {
-                        stars += getGigResult(CareerGig.MakeKey(tier, gig), starDifficulty)?.BestStars ?? 0;
-                    }
-                }
-
-                return stars;
-            }
-
-            // Count stars, fans and cash first, because they can unlock tiers and store items
-            state.TotalStars = StarsOn(difficulty);
-            state.Fans = state.TotalStars * (career.FansPerStar?.Get(difficulty) ?? 0);
+            var state = EvaluateTiers(career, difficulty, getResult, getGigResult);
 
             // Cash is shared between difficulties, like the classic games' stores
             int cashEarned = 0;
-            if (career.CashPerStar is not null)
+            if (career.EarnsCash)
             {
                 foreach (var cashDifficulty in AllDifficulties)
                 {
-                    cashEarned += StarsOn(cashDifficulty) * (career.CashPerStar.Get(cashDifficulty) ?? 0);
+                    cashEarned += CashEarnedOn(career, cashDifficulty, getResult, getGigResult,
+                        cashDifficulty == difficulty ? state : null);
                 }
             }
 
@@ -152,6 +129,72 @@ namespace YARG.Career
                     Result = bought ? getResult(item, difficulty) : null,
                 });
             }
+
+            return state;
+        }
+
+        /// <summary>
+        /// Cash earned on one difficulty: each song's star payout, each gig's stars, and tier bonuses.
+        /// Bought store songs pay nothing.
+        /// </summary>
+        private static int CashEarnedOn(CareerDefinition career, Difficulty difficulty,
+            Func<CareerSongRef, Difficulty, CareerSongResult?> getResult,
+            Func<string, Difficulty, CareerSongResult?> getGigResult, CareerState? tiers)
+        {
+            int cash = 0;
+            foreach (var song in career.AllSongs())
+            {
+                cash += career.CashForSong(getResult(song, difficulty)?.BestStars ?? 0, difficulty);
+            }
+
+            int perGigStar = career.CashPerStar?.Get(difficulty) ?? 0;
+            foreach (var tier in career.Tiers)
+            {
+                foreach (var gig in tier.Gigs ?? new List<CareerGig>())
+                {
+                    cash += (getGigResult(CareerGig.MakeKey(tier, gig), difficulty)?.BestStars ?? 0) * perGigStar;
+                }
+            }
+
+            int tierBonus = career.TierBonus?.Get(difficulty) ?? 0;
+            if (tierBonus > 0)
+            {
+                tiers ??= EvaluateTiers(career, difficulty, getResult, getGigResult);
+                cash += tiers.Tiers.Count(t => t.IsComplete) * tierBonus;
+            }
+
+            return cash;
+        }
+
+        private static CareerState EvaluateTiers(CareerDefinition career, Difficulty difficulty,
+            Func<CareerSongRef, Difficulty, CareerSongResult?> getResult,
+            Func<string, Difficulty, CareerSongResult?> getGigResult)
+        {
+            var state = new CareerState { Difficulty = difficulty };
+
+            // Stars from single songs plus stars from finished gigs
+            int StarsOn(Difficulty starDifficulty)
+            {
+                int stars = 0;
+                foreach (var song in career.AllSongs())
+                {
+                    stars += getResult(song, starDifficulty)?.BestStars ?? 0;
+                }
+
+                foreach (var tier in career.Tiers)
+                {
+                    foreach (var gig in tier.Gigs ?? new List<CareerGig>())
+                    {
+                        stars += getGigResult(CareerGig.MakeKey(tier, gig), starDifficulty)?.BestStars ?? 0;
+                    }
+                }
+
+                return stars;
+            }
+
+            // Count stars, fans and cash first, because they can unlock tiers and store items
+            state.TotalStars = StarsOn(difficulty);
+            state.Fans = state.TotalStars * (career.FansPerStar?.Get(difficulty) ?? 0);
 
             bool hasEncores = career.HasEncores(difficulty);
             bool previousTierComplete = true;

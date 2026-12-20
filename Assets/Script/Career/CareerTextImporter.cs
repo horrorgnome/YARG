@@ -31,6 +31,14 @@ namespace YARG.Career
         // Change them with "cash:" and "price:" lines.
         private const int DEFAULT_CASH_PER_STAR = 50;
         private const int DEFAULT_PRICE = 1000;
+
+        // Guitar Hero paid by a song's star rating, and only the best rating counts. These amounts come
+        // from a player's report on the first Guitar Hero ($100 / $350 / $750 for 3 / 4 / 5 stars) and
+        // aren't confirmed for any game. Change them with a line like "cash: 100/350/750".
+        private static readonly int[] GUITAR_HERO_STAR_CASH = { 100, 350, 750 };
+
+        // A price after a song: "Song - Artist - $2,000" or "Song - Artist ($2000)"
+        private static readonly Regex TrailingPrice = new(@"\s*(?:[-–—:]\s*|\(\s*)\$\s*([\d,]+)\s*\)?\s*$", RegexOptions.Compiled);
         private static readonly Regex LeadingNumber = new(@"^\s*(\d+)", RegexOptions.Compiled);
         private static readonly Regex Footnotes = new(@"(\[[^\]]*\]|\^[a-z0-9]+|[†‡*§¶#]+)", RegexOptions.Compiled);
 
@@ -48,7 +56,7 @@ namespace YARG.Career
                     continue;
                 }
 
-                var setting = Regex.Match(line, @"^\s*(preset|enginePreset|column|songsToBeat|gigsToBeat|unlock|spades|cashPerStar|cash|price)\s*:\s*(.*)$", RegexOptions.IgnoreCase);
+                var setting = Regex.Match(line, @"^\s*(preset|enginePreset|column|songsToBeat|gigsToBeat|unlock|spades|cashPerStar|cash|price|tierBonus)\s*:\s*(.*)$", RegexOptions.IgnoreCase);
                 if (setting.Success)
                 {
                     settings[NormalizeSettingName(setting.Groups[1].Value)] = setting.Groups[2].Value.Trim();
@@ -88,9 +96,13 @@ namespace YARG.Career
             int? gigsToBeat = settings.TryGetValue("gigsToBeat", out var gtb) && int.TryParse(gtb, out int g) ? g : null;
             career.Spades = settings.TryGetValue("spades", out var spades) && IsYes(spades);
 
-            // Money for the store. Guitar Hero games paid nothing on Easy, so neither do these defaults.
-            int? cashPerStar = (settings.TryGetValue("cashPerStar", out var cps) || settings.TryGetValue("cash", out cps)) &&
-                int.TryParse(Regex.Replace(cps, @"[^\d]", string.Empty), out int cashValue) ? cashValue : null;
+            // Money for the store
+            string? cashText = settings.TryGetValue("cashPerStar", out var cps) || settings.TryGetValue("cash", out cps) ? cps : null;
+            var starCash = cashText is null ? null : ParseStarCash(cashText);
+            int? cashPerStar = starCash is null && cashText is not null &&
+                int.TryParse(Regex.Replace(cashText, @"[^\d]", string.Empty), out int cashValue) ? cashValue : null;
+            int? tierBonus = settings.TryGetValue("tierBonus", out var bonusText) &&
+                int.TryParse(Regex.Replace(bonusText, @"[^\d]", string.Empty), out int bonusValue) ? bonusValue : null;
             int? price = settings.TryGetValue("price", out var priceText) &&
                 int.TryParse(Regex.Replace(priceText, @"[^\d]", string.Empty), out int priceValue) ? priceValue : null;
 
@@ -99,7 +111,7 @@ namespace YARG.Career
                 if (tier.Name == BONUS)
                 {
                     career.Store = tier.Songs
-                        .Select(s => new CareerStoreItem { Name = s.Name, Artist = s.Artist, Hash = s.Hash, Price = price ?? DEFAULT_PRICE })
+                        .Select(s => new CareerStoreItem { Name = s.Name, Artist = s.Artist, Hash = s.Hash, Price = s.ListedPrice ?? price ?? DEFAULT_PRICE })
                         .ToList();
                     continue;
                 }
@@ -118,14 +130,33 @@ namespace YARG.Career
             }
 
             // Turn on cash whenever there's something to buy, unless the file says otherwise
-            if (career.Store.Count > 0 || cashPerStar is not null)
+            if (career.Store.Count > 0 || cashText is not null || tierBonus is not null)
             {
-                int perStar = cashPerStar ?? DEFAULT_CASH_PER_STAR;
-                career.CashPerStar = new DifficultyValue
+                bool guitarHero = preset is "GH1" or "GH2" or "GH3";
+                if (starCash is not null || (cashPerStar is null && guitarHero))
                 {
-                    PerDifficulty = new Dictionary<YARG.Core.Difficulty, int> { [YARG.Core.Difficulty.Easy] = 0 },
-                    Default = perStar,
-                };
+                    starCash ??= new Dictionary<int, int>
+                    {
+                        [3] = GUITAR_HERO_STAR_CASH[0],
+                        [4] = GUITAR_HERO_STAR_CASH[1],
+                        [5] = GUITAR_HERO_STAR_CASH[2],
+                    };
+                    career.CashForStars = starCash.ToDictionary(pair => pair.Key, pair => DifficultyValue.Of(pair.Value));
+                }
+                else
+                {
+                    // Guitar Hero games paid nothing on Easy, so neither does this default
+                    career.CashPerStar = new DifficultyValue
+                    {
+                        PerDifficulty = new Dictionary<YARG.Core.Difficulty, int> { [YARG.Core.Difficulty.Easy] = 0 },
+                        Default = cashPerStar ?? DEFAULT_CASH_PER_STAR,
+                    };
+                }
+
+                if (tierBonus is not null)
+                {
+                    career.TierBonus = DifficultyValue.Of(tierBonus.Value);
+                }
             }
 
             return career;
@@ -336,7 +367,57 @@ namespace YARG.Career
         /// "Song - Artist" (the last dash splits them, since song names can contain one).
         /// Hyphens, en dashes and em dashes all work. Leading "1." numbers and quotes are removed.
         /// </summary>
+        /// <summary>
+        /// Reads cash per star rating: "100/350/750" (for 3, 4 and 5 stars) or "3 stars $100, 4 stars $350, 5 stars $750".
+        /// Returns null for a single number, which means cash per star.
+        /// </summary>
+        private static Dictionary<int, int>? ParseStarCash(string text)
+        {
+            var labelled = Regex.Matches(text, @"(\d)\s*(?:stars?|★)\D*?([\d,]+)", RegexOptions.IgnoreCase);
+            if (labelled.Count > 0)
+            {
+                return labelled.Cast<Match>().ToDictionary(
+                    m => int.Parse(m.Groups[1].Value),
+                    m => int.Parse(m.Groups[2].Value.Replace(",", string.Empty)));
+            }
+
+            var numbers = Regex.Matches(text, @"[\d,]+").Cast<Match>()
+                .Select(m => m.Value.Replace(",", string.Empty)).Where(v => v.Length > 0).Select(int.Parse).ToList();
+            if (numbers.Count < 2)
+            {
+                return null;
+            }
+
+            // The last number is 5 stars, the one before 4 stars, and so on
+            var result = new Dictionary<int, int>();
+            for (int i = 0; i < numbers.Count; i++)
+            {
+                result[5 - (numbers.Count - 1 - i)] = numbers[i];
+            }
+
+            return result;
+        }
+
         private static List<CareerSongRef> ParseSongs(string line)
+        {
+            int? listedPrice = null;
+            var priceMatch = TrailingPrice.Match(line);
+            if (priceMatch.Success)
+            {
+                listedPrice = int.Parse(priceMatch.Groups[1].Value.Replace(",", string.Empty));
+                line = line.Substring(0, priceMatch.Index);
+            }
+
+            var songs = ParseSongsWithoutPrice(line);
+            foreach (var song in songs)
+            {
+                song.ListedPrice = listedPrice;
+            }
+
+            return songs;
+        }
+
+        private static List<CareerSongRef> ParseSongsWithoutPrice(string line)
         {
             var songs = new List<CareerSongRef>();
             var single = ParseSongLine(line, out string namePart, out string artist);
