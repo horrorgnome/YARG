@@ -130,9 +130,18 @@ namespace YARG.Menu.MusicLibrary
             }
 
             var state = CareerManager.GetState(career, profile.Id, profile.CurrentDifficulty);
-            list.Add(new SortHeaderViewType(
-                $"{career.Name}: {profile.Name}, {profile.CurrentDifficulty} ({state.TotalStars} stars)",
-                0, null, Array.Empty<SongEntry>()));
+            string summary = $"{career.Name}: {profile.Name}, {profile.CurrentDifficulty} ({state.TotalStars} stars";
+            if (career.FansPerStar is not null)
+            {
+                summary += $", {state.Fans} fans";
+            }
+
+            if (career.CashPerStar is not null)
+            {
+                summary += $", ${state.Cash}";
+            }
+
+            list.Add(new SortHeaderViewType(summary + ")", 0, null, Array.Empty<SongEntry>()));
 
             _totalSongCount = 0;
             _totalStarCount = state.TotalStars;
@@ -148,12 +157,14 @@ namespace YARG.Menu.MusicLibrary
                 else if (!tierState.IsUnlocked)
                 {
                     header += career.UnlockStyle == CareerUnlockStyle.Stars
-                        ? $"  (locked: needs {tier.StarsToUnlock} stars)"
+                        ? tier.FansToUnlock > 0
+                            ? $"  (locked: needs {tier.StarsToUnlock} stars and {tier.FansToUnlock} fans)"
+                            : $"  (locked: needs {tier.StarsToUnlock} stars)"
                         : "  (locked)";
                 }
                 else
                 {
-                    header += $"  ({tierState.SongsBeaten}/{tier.RequiredSongs} beaten)";
+                    header += $"  ({tierState.SongsBeaten}/{tierState.RequiredSongs} beaten)";
                 }
 
                 var tierSongs = tierState.Songs
@@ -168,7 +179,52 @@ namespace YARG.Menu.MusicLibrary
                 }
             }
 
+            AddCareerStore(list, career, profile, state);
+
             return list;
+        }
+
+        private void AddCareerStore(List<ViewType> list, CareerDefinition career, YargProfile profile, CareerState state)
+        {
+            if (state.Store.Count == 0)
+            {
+                return;
+            }
+
+            var storeSongs = state.Store
+                .Where(s => s.IsBought)
+                .Select(s => CareerManager.FindSong(s.Item))
+                .Where(s => s is not null)
+                .ToArray();
+            list.Add(new SortHeaderViewType($"Store: bonus songs (you have ${state.Cash})", storeSongs.Length, "Store",
+                storeSongs));
+
+            foreach (var itemState in state.Store)
+            {
+                var item = itemState.Item;
+                if (itemState.IsBought)
+                {
+                    var entry = CareerManager.FindSong(item);
+                    list.Add(entry is not null
+                        ? new SongViewType(this, entry, "career-store")
+                        : new ButtonViewType($"[Missing] {item}", CAREER_ICON,
+                            () => ToastManager.ToastWarning("This song isn't in your library."), CAREER_LOCKED_ID));
+                    continue;
+                }
+
+                list.Add(new ButtonViewType($"Buy for ${item.Price}: {item}", CAREER_ICON, () =>
+                {
+                    if (CareerManager.TryBuy(career, profile.Id, profile.CurrentDifficulty, item))
+                    {
+                        ToastManager.ToastSuccess($"Bought {item}!");
+                        Refresh();
+                    }
+                    else
+                    {
+                        ToastManager.ToastWarning($"Not enough cash. You need ${item.Price}.");
+                    }
+                }, CAREER_LOCKED_ID));
+            }
         }
 
         private ViewType CreateCareerSongView(CareerTierState tierState, CareerSongState songState)
@@ -178,7 +234,7 @@ namespace YARG.Menu.MusicLibrary
             if (!songState.IsAvailable)
             {
                 string reason = songState.IsEncore && tierState.IsUnlocked
-                    ? $"Beat {tierState.Tier.RequiredSongs} songs in this tier to unlock the encore"
+                    ? $"Beat {tierState.RequiredSongs} songs in this tier to unlock the encore"
                     : "Finish the previous tier to unlock this song";
                 return new ButtonViewType($"[Locked] {prefix}{songState.Song}", CAREER_ICON,
                     () => ToastManager.ToastWarning(reason), CAREER_LOCKED_ID);

@@ -28,6 +28,33 @@ namespace YARG.Career
         [JsonProperty("results")]
         public Dictionary<string, CareerSongResult> Results = new();
 
+        /// <summary>
+        /// Store items bought, per career and profile. Shared between difficulties.
+        /// </summary>
+        [JsonProperty("purchases")]
+        public Dictionary<string, List<string>> Purchases = new();
+
+        public static string MakeProfileKey(string careerId, Guid profileId) => $"{careerId}|{profileId:N}";
+
+        public bool IsBought(string careerId, Guid profileId, CareerStoreItem item)
+        {
+            return Purchases.TryGetValue(MakeProfileKey(careerId, profileId), out var bought) && bought.Contains(item.Key);
+        }
+
+        public void MarkBought(string careerId, Guid profileId, CareerStoreItem item)
+        {
+            string key = MakeProfileKey(careerId, profileId);
+            if (!Purchases.TryGetValue(key, out var bought))
+            {
+                Purchases[key] = bought = new List<string>();
+            }
+
+            if (!bought.Contains(item.Key))
+            {
+                bought.Add(item.Key);
+            }
+        }
+
         public static string MakeKey(string careerId, Guid profileId, Difficulty difficulty, string songKey)
         {
             return $"{careerId}|{profileId:N}|{difficulty}|{songKey}";
@@ -76,6 +103,7 @@ namespace YARG.Career
         {
             var progress = JsonConvert.DeserializeObject<CareerProgress>(json) ?? new CareerProgress();
             progress.Results ??= new Dictionary<string, CareerSongResult>();
+            progress.Purchases ??= new Dictionary<string, List<string>>();
             return progress;
         }
     }

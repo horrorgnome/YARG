@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
+using YARG.Core;
 using YARG.Core.Song;
 
 namespace YARG.Career
@@ -124,9 +125,10 @@ namespace YARG.Career
         /// <summary>
         /// How many of <see cref="Songs"/> must be beaten to open the encore
         /// (or to complete the tier if there is no encore). Defaults to all of them.
+        /// Can differ per difficulty, like the classic games.
         /// </summary>
         [JsonProperty("songsToBeat", NullValueHandling = NullValueHandling.Ignore)]
-        public int? SongsToBeat;
+        public DifficultyValue? SongsToBeat;
 
         /// <summary>
         /// Only used with <see cref="CareerUnlockStyle.Stars"/>: total career stars
@@ -135,8 +137,23 @@ namespace YARG.Career
         [JsonProperty("starsToUnlock")]
         public int StarsToUnlock;
 
-        [JsonIgnore]
-        public int RequiredSongs => Math.Clamp(SongsToBeat ?? Songs.Count, 0, Songs.Count);
+        /// <summary>
+        /// Only used with <see cref="CareerUnlockStyle.Stars"/>: fans needed to open this tier.
+        /// </summary>
+        [JsonProperty("fansToUnlock")]
+        public int FansToUnlock;
+
+        public int RequiredSongs(Difficulty difficulty) =>
+            Math.Clamp(SongsToBeat?.Get(difficulty) ?? Songs.Count, 0, Songs.Count);
+    }
+
+    /// <summary>
+    /// A bonus song bought with career cash, like the classic games' stores.
+    /// </summary>
+    public class CareerStoreItem : CareerSongRef
+    {
+        [JsonProperty("price")]
+        public int Price;
     }
 
     /// <summary>
@@ -175,6 +192,34 @@ namespace YARG.Career
         [JsonProperty("tiers")]
         public List<CareerTier> Tiers = new();
 
+        /// <summary>
+        /// Optional: difficulties with no encores, such as Easy in Guitar Hero II.
+        /// On these, a tier is finished once enough of its songs are beaten.
+        /// </summary>
+        [JsonProperty("noEncoresOn", NullValueHandling = NullValueHandling.Ignore)]
+        public List<Difficulty>? NoEncoresOn;
+
+        /// <summary>
+        /// Optional: cash earned for each star, the first time each star on a song is earned.
+        /// Can differ per difficulty.
+        /// </summary>
+        [JsonProperty("cashPerStar", NullValueHandling = NullValueHandling.Ignore)]
+        public DifficultyValue? CashPerStar;
+
+        /// <summary>
+        /// Optional: fans earned for each star, used by Rock Band style careers.
+        /// </summary>
+        [JsonProperty("fansPerStar", NullValueHandling = NullValueHandling.Ignore)]
+        public DifficultyValue? FansPerStar;
+
+        /// <summary>
+        /// Optional: bonus songs that can be bought with cash.
+        /// </summary>
+        [JsonProperty("store", NullValueHandling = NullValueHandling.Ignore)]
+        public List<CareerStoreItem>? Store;
+
+        public bool HasEncores(Difficulty difficulty) => NoEncoresOn is null || !NoEncoresOn.Contains(difficulty);
+
         public IEnumerable<CareerSongRef> AllSongs()
         {
             foreach (var tier in Tiers)
@@ -209,6 +254,7 @@ namespace YARG.Career
             }
 
             career.Tiers ??= new List<CareerTier>();
+            career.Store ??= new List<CareerStoreItem>();
             foreach (var tier in career.Tiers)
             {
                 tier.Songs ??= new List<CareerSongRef>();

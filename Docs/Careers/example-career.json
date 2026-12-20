@@ -4,11 +4,13 @@
     "enginePreset": "GH2",
     "unlockStyle": "tiers",
     "minimumStarsToBeat": 0,
+    "noEncoresOn": ["easy"],
+    "cashPerStar": { "easy": 0, "default": 100 },
     "tiers": [
         {
             "name": "Tier 1",
             "venue": "Your venue name",
-            "songsToBeat": 3,
+            "songsToBeat": { "easy": 3, "default": 4 },
             "songs": [
                 { "name": "Song Title One", "artist": "Artist One" },
                 { "name": "Song Title Two", "artist": "Artist Two" },
@@ -29,5 +31,8 @@
             ],
             "encore": { "name": "Second Encore", "artist": "Encore Artist" }
         }
+    ],
+    "store": [
+        { "name": "Bonus Song One", "artist": "Bonus Artist", "price": 1000 }
     ]
 }

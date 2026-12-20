@@ -96,7 +96,26 @@ namespace YARG.Career
 
         public static CareerState GetState(CareerDefinition career, Guid profileId, Difficulty difficulty)
         {
-            return CareerRules.Evaluate(career, song => Progress.GetResult(career.Id, profileId, difficulty, song));
+            return CareerRules.Evaluate(career, difficulty,
+                (song, songDifficulty) => Progress.GetResult(career.Id, profileId, songDifficulty, song),
+                item => Progress.IsBought(career.Id, profileId, item));
+        }
+
+        /// <summary>
+        /// Buys a store item if the player has enough cash. Returns true if it was bought.
+        /// </summary>
+        public static bool TryBuy(CareerDefinition career, Guid profileId, Difficulty difficulty, CareerStoreItem item)
+        {
+            var state = GetState(career, profileId, difficulty);
+            var itemState = state.Store.FirstOrDefault(s => s.Item == item);
+            if (itemState is null || !itemState.CanAfford)
+            {
+                return false;
+            }
+
+            Progress.MarkBought(career.Id, profileId, item);
+            SaveProgress();
+            return true;
         }
 
         /// <summary>
@@ -170,8 +189,9 @@ namespace YARG.Career
                 return;
             }
 
-            var careerSong = career.AllSongs().FirstOrDefault(s => s.Matches(song)) ??
-                career.AllSongs().FirstOrDefault(s => FindSong(s) is { } found && found.Hash.Equals(song.Hash));
+            var candidates = career.AllSongs().Concat(career.Store ?? new List<CareerStoreItem>()).ToList();
+            var careerSong = candidates.FirstOrDefault(s => s.Matches(song)) ??
+                candidates.FirstOrDefault(s => FindSong(s) is { } found && found.Hash.Equals(song.Hash));
             if (careerSong is null)
             {
                 return;
@@ -202,6 +222,16 @@ namespace YARG.Career
 
         private static void AnnounceUnlocks(CareerState before, CareerState after)
         {
+            if (after.Cash > before.Cash)
+            {
+                ToastManager.ToastSuccess($"Earned ${after.Cash - before.Cash}!");
+            }
+
+            if (after.Fans > before.Fans)
+            {
+                ToastManager.ToastSuccess($"Gained {after.Fans - before.Fans} fans!");
+            }
+
             for (int i = 0; i < after.Tiers.Count; i++)
             {
                 var tierBefore = before.Tiers[i];

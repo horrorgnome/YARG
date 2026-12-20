@@ -22,8 +22,14 @@ public class CareerTests
         ]
     }";
 
-    private static Func<CareerSongRef, CareerSongResult?> Results(Dictionary<string, int> starsBySong) =>
-        song => starsBySong.TryGetValue(song.Name, out int stars) ? new CareerSongResult { BestStars = stars } : null;
+    private static Func<CareerSongRef, Difficulty, CareerSongResult?> Results(Dictionary<string, int> starsBySong) =>
+        (song, difficulty) => difficulty == Difficulty.Expert && starsBySong.TryGetValue(song.Name, out int stars)
+            ? new CareerSongResult { BestStars = stars }
+            : null;
+
+    private static CareerState Eval(CareerDefinition career, Func<CareerSongRef, Difficulty, CareerSongResult?> results,
+        Func<CareerStoreItem, bool>? bought = null, Difficulty difficulty = Difficulty.Expert) =>
+        CareerRules.Evaluate(career, difficulty, results, bought);
 
     [Test]
     public void ParsesCareerFile()
@@ -35,15 +41,15 @@ public class CareerTests
             Assert.That(career.EnginePreset, Is.EqualTo("GH2"));
             Assert.That(career.UnlockStyle, Is.EqualTo(CareerUnlockStyle.Tiers));
             Assert.That(career.Tiers, Has.Count.EqualTo(2));
-            Assert.That(career.Tiers[0].RequiredSongs, Is.EqualTo(2));
-            Assert.That(career.Tiers[1].RequiredSongs, Is.EqualTo(1));
+            Assert.That(career.Tiers[0].RequiredSongs(Difficulty.Expert), Is.EqualTo(2));
+            Assert.That(career.Tiers[1].RequiredSongs(Difficulty.Expert), Is.EqualTo(1));
         });
     }
 
     [Test]
     public void NewCareer_OnlyFirstTierOpen_EncoreLocked()
     {
-        var state = CareerRules.Evaluate(CareerDefinition.FromJson("t", GH_STYLE), Results(new Dictionary<string,int>()));
+        var state = Eval(CareerDefinition.FromJson("t", GH_STYLE), Results(new Dictionary<string,int>()));
         Assert.Multiple(() =>
         {
             Assert.That(state.Tiers[0].IsUnlocked, Is.True);
@@ -58,7 +64,7 @@ public class CareerTests
     [Test]
     public void BeatingEnoughSongs_OpensEncore_ButNotNextTier()
     {
-        var state = CareerRules.Evaluate(CareerDefinition.FromJson("t", GH_STYLE),
+        var state = Eval(CareerDefinition.FromJson("t", GH_STYLE),
             Results(new Dictionary<string,int>() { ["Song A"] = 3, ["Song C"] = 4 }));
         Assert.Multiple(() =>
         {
@@ -73,7 +79,7 @@ public class CareerTests
     [Test]
     public void BeatingEncore_CompletesTier_AndOpensNext()
     {
-        var state = CareerRules.Evaluate(CareerDefinition.FromJson("t", GH_STYLE),
+        var state = Eval(CareerDefinition.FromJson("t", GH_STYLE),
             Results(new Dictionary<string,int>() { ["Song A"] = 3, ["Song C"] = 4, ["Encore 1"] = 5 }));
         Assert.Multiple(() =>
         {
@@ -86,7 +92,7 @@ public class CareerTests
     [Test]
     public void TierWithoutEncore_CompletesWhenAllSongsBeaten()
     {
-        var state = CareerRules.Evaluate(CareerDefinition.FromJson("t", GH_STYLE),
+        var state = Eval(CareerDefinition.FromJson("t", GH_STYLE),
             Results(new Dictionary<string,int>() { ["Song A"] = 3, ["Song C"] = 4, ["Encore 1"] = 5, ["Song D"] = 3 }));
         Assert.That(state.IsComplete, Is.True);
     }
@@ -96,7 +102,7 @@ public class CareerTests
     {
         var career = CareerDefinition.FromJson("t", GH_STYLE);
         career.MinimumStarsToBeat = 3;
-        var state = CareerRules.Evaluate(career, Results(new Dictionary<string,int>() { ["Song A"] = 2, ["Song B"] = 3 }));
+        var state = Eval(career, Results(new Dictionary<string,int>() { ["Song A"] = 2, ["Song B"] = 3 }));
         Assert.That(state.Tiers[0].SongsBeaten, Is.EqualTo(1));
     }
 
@@ -110,8 +116,8 @@ public class CareerTests
                 { ""name"": ""Gig 2"", ""starsToUnlock"": 5, ""songs"": [ {""name"": ""Song B"", ""artist"": ""X""} ] }
             ]}");
 
-        var before = CareerRules.Evaluate(career, Results(new Dictionary<string,int>() { ["Song A"] = 4 }));
-        var after = CareerRules.Evaluate(career, Results(new Dictionary<string,int>() { ["Song A"] = 5 }));
+        var before = Eval(career, Results(new Dictionary<string,int>() { ["Song A"] = 4 }));
+        var after = Eval(career, Results(new Dictionary<string,int>() { ["Song A"] = 5 }));
         Assert.Multiple(() =>
         {
             Assert.That(career.Name, Is.EqualTo("t"));
@@ -191,6 +197,86 @@ namespace CareerTests
                 NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.AllDefaults.Count,
                     NUnit.Framework.Is.EqualTo(YARG.Core.Game.EnginePreset.Defaults.Count + 2));
             });
+        }
+    }
+}
+
+namespace CareerTests
+{
+    using System;
+    using System.Collections.Generic;
+    using NUnit.Framework;
+    using YARG.Career;
+    using YARG.Core;
+
+    public class CareerMechanicsTests
+    {
+        private const string CAREER = @"{
+            ""name"": ""Mechanics"",
+            ""noEncoresOn"": [""easy""],
+            ""cashPerStar"": { ""easy"": 10, ""default"": 100 },
+            ""fansPerStar"": 50,
+            ""store"": [ { ""name"": ""Bonus"", ""artist"": ""X"", ""price"": 500 } ],
+            ""tiers"": [
+                { ""name"": ""Tier 1"", ""songsToBeat"": { ""easy"": 1, ""default"": 2 },
+                  ""songs"": [ {""name"": ""A"", ""artist"": ""X""}, {""name"": ""B"", ""artist"": ""X""} ],
+                  ""encore"": {""name"": ""E"", ""artist"": ""X""} },
+                { ""name"": ""Tier 2"", ""songs"": [ {""name"": ""C"", ""artist"": ""X""} ] }
+            ]}";
+
+        private static Func<CareerSongRef, Difficulty, CareerSongResult?> Results(
+            Dictionary<(string, Difficulty), int> stars) =>
+            (song, difficulty) => stars.TryGetValue((song.Name, difficulty), out int s)
+                ? new CareerSongResult { BestStars = s }
+                : null;
+
+        [Test]
+        public void SongsToBeat_AndEncores_DependOnDifficulty()
+        {
+            var career = CareerDefinition.FromJson("m", CAREER);
+            var results = Results(new() { [("A", Difficulty.Easy)] = 3 });
+
+            var easy = CareerRules.Evaluate(career, Difficulty.Easy, results);
+            var expert = CareerRules.Evaluate(career, Difficulty.Expert, results);
+            Assert.Multiple(() =>
+            {
+                Assert.That(easy.Tiers[0].RequiredSongs, Is.EqualTo(1));
+                Assert.That(easy.Tiers[0].Songs, Has.Count.EqualTo(2), "no encore on easy");
+                Assert.That(easy.Tiers[0].IsComplete, Is.True);
+                Assert.That(easy.Tiers[1].IsUnlocked, Is.True);
+                Assert.That(expert.Tiers[0].RequiredSongs, Is.EqualTo(2));
+                Assert.That(expert.Tiers[0].Songs, Has.Count.EqualTo(3));
+                Assert.That(expert.Tiers[1].IsUnlocked, Is.False);
+            });
+        }
+
+        [Test]
+        public void Cash_IsSharedAcrossDifficulties_AndStoreSpendsIt()
+        {
+            var career = CareerDefinition.FromJson("m", CAREER);
+            var results = Results(new() { [("A", Difficulty.Easy)] = 5, [("A", Difficulty.Expert)] = 4 });
+
+            var notBought = CareerRules.Evaluate(career, Difficulty.Expert, results);
+            var bought = CareerRules.Evaluate(career, Difficulty.Expert, results, _ => true);
+            Assert.Multiple(() =>
+            {
+                Assert.That(notBought.Cash, Is.EqualTo(5 * 10 + 4 * 100));
+                Assert.That(notBought.Store[0].CanAfford, Is.False, "450 < 500");
+                Assert.That(bought.Cash, Is.EqualTo(450 - 500));
+                Assert.That(notBought.Fans, Is.EqualTo(4 * 50), "fans count this difficulty only");
+            });
+        }
+
+        [Test]
+        public void Purchases_RoundTrip()
+        {
+            var progress = new CareerProgress();
+            var item = new CareerStoreItem { Name = "Bonus", Artist = "X", Price = 1 };
+            var profile = Guid.NewGuid();
+            progress.MarkBought("m", profile, item);
+            var loaded = CareerProgress.FromJson(progress.ToJson());
+            Assert.That(loaded.IsBought("m", profile, item), Is.True);
+            Assert.That(loaded.IsBought("m", Guid.NewGuid(), item), Is.False);
         }
     }
 }
