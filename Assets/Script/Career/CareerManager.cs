@@ -226,6 +226,48 @@ namespace YARG.Career
         }
 
         /// <summary>
+        /// Writes a career file for every game folder in the player's song folders
+        /// (Game folder, then a folder per tier, then the songs). Careers with a name that
+        /// already exists are skipped, so nothing gets overwritten.
+        /// </summary>
+        /// <returns>The names of the careers written.</returns>
+        public static List<string> GenerateCareersFromFolders()
+        {
+            var songs = SongContainer.Songs.Select(s => new GeneratorSong
+            {
+                Location = s.SortBasedLocation,
+                Name = s.Name.Original,
+                Artist = s.Artist.Original,
+                Source = s.Source.Original,
+                PlaylistTrack = s.PlaylistTrack,
+            });
+
+            var written = new List<string>();
+            var generated = CareerGenerator.Generate(YARG.Settings.SettingsManager.Settings.SongFolders, songs);
+            Directory.CreateDirectory(CareerDirectory);
+            foreach (var career in generated)
+            {
+                if (_careers.Any(c => string.Equals(c.Name, career.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    File.WriteAllText(CareerGenerator.GetFreePath(CareerDirectory, career.Name), CareerGenerator.ToJson(career));
+                    written.Add(career.Name);
+                }
+                catch (Exception e)
+                {
+                    YargLogger.LogException(e, $"Failed to write career for {career.Name}");
+                }
+            }
+
+            ReloadCareers();
+            return written;
+        }
+
+        /// <summary>
         /// Buys a store item if the player has enough cash. Returns true if it was bought.
         /// </summary>
         public static bool TryBuy(CareerDefinition career, Guid profileId, Difficulty difficulty, CareerStoreItem item)

@@ -13,6 +13,30 @@ The easiest way to find it is in the game: open **Career**, then pick **Open car
 
 Progress is saved in `careers\progress\progress.json`. Each career keeps separate progress for each **profile** and **difficulty**, just like the classic games kept a separate career per difficulty.
 
+## Making careers from your song folders
+
+If your songs are sorted into a folder per game, with a folder per tier inside it, YARG can write the career files for you:
+
+```
+Songs\
+  Guitar Hero II\
+    1. Opening Licks\
+      Song folder\
+      Song folder\
+    2. Amp Warmers\
+      ...
+```
+
+Open **Career** and pick **Make careers from song folders**. You get one career per game folder:
+
+- Tiers follow the tier folders' order (`2.` comes before `10.`), and the leading number is taken off the name.
+- Songs in a tier follow their `playlist_track` from song.ini if they have one, otherwise their folder names.
+- The engine preset is guessed from the songs' `source` (like `gh2`) or the folder name (like "Guitar Hero II"). If it can't tell, it's left out.
+- For GH2 and GH3, the last song in each tier becomes the encore, with no encores on Easy, like those games.
+- A career with the same name as one you already have is skipped, so your edits are never overwritten.
+
+Then open the file and adjust anything that isn't right, such as `songsToBeat`.
+
 ## File format
 
 Start from [`example-career.json`](example-career.json). Every field:

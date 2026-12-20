@@ -455,3 +455,87 @@ namespace CareerTests
         }
     }
 }
+
+namespace CareerTests
+{
+    using System.Collections.Generic;
+    using System.IO;
+    using NUnit.Framework;
+    using YARG.Career;
+
+    public class CareerGeneratorTests
+    {
+        private static string P(params string[] parts) => Path.Combine(parts);
+
+        private static GeneratorSong Song(string location, string name, string source = "", int track = 0) =>
+            new() { Location = location, Name = name, Artist = "Artist " + name, Source = source, PlaylistTrack = track };
+
+        [Test]
+        public void BuildsCareerFromGameAndTierFolders()
+        {
+            string root = P("songs");
+            string game = P(root, "Guitar Hero II");
+            var songs = new List<GeneratorSong>
+            {
+                Song(P(game, "10. Last Tier", "x"), "X"),
+                Song(P(game, "2. Second", "c"), "C"),
+                Song(P(game, "2. Second", "d"), "D"),
+                Song(P(game, "1. Opening Licks", "b song"), "B"),
+                Song(P(game, "1. Opening Licks", "a song"), "A"),
+                Song(P(game, "1. Opening Licks", "z encore"), "Z"),
+                // Loose song folder directly in the songs folder: ignored
+                Song(P(root, "loose"), "Loose"),
+            };
+
+            var careers = CareerGenerator.Generate(new[] { root }, songs);
+            Assert.That(careers, Has.Count.EqualTo(1));
+            var career = careers[0];
+            Assert.Multiple(() =>
+            {
+                Assert.That(career.Name, Is.EqualTo("Guitar Hero II"));
+                Assert.That(career.EnginePreset, Is.EqualTo("GH2"));
+                Assert.That(career.Tiers.ConvertAll(t => t.Name), Is.EqualTo(new[] { "Opening Licks", "Second", "Last Tier" }));
+                Assert.That(career.Tiers[0].Songs.ConvertAll(s => s.Name), Is.EqualTo(new[] { "A", "B" }));
+                Assert.That(career.Tiers[0].Encore!.Name, Is.EqualTo("Z"));
+                // One song: no encore
+                Assert.That(career.Tiers[2].Encore, Is.Null);
+            });
+
+            // The written file loads back as the same career
+            var reloaded = CareerDefinition.FromJson("x", CareerGenerator.ToJson(career));
+            Assert.Multiple(() =>
+            {
+                Assert.That(reloaded.Tiers, Has.Count.EqualTo(3));
+                Assert.That(reloaded.Tiers[0].Encore!.Name, Is.EqualTo("Z"));
+                Assert.That(reloaded.NoEncoresOn, Is.EqualTo(new[] { YARG.Core.Difficulty.Easy }));
+                Assert.That(CareerGenerator.ToJson(career), Does.Not.Contain("\"Key\""));
+            });
+        }
+
+        [Test]
+        public void PlaylistTrackOrdersSongs()
+        {
+            string game = P("songs", "My Game");
+            var songs = new List<GeneratorSong>
+            {
+                Song(P(game, "Tier A", "1"), "First by name", track: 2),
+                Song(P(game, "Tier A", "2"), "Second by name", track: 1),
+                Song(P(game, "Tier B", "3"), "Other"),
+            };
+
+            var career = CareerGenerator.Generate(new[] { "songs" }, songs)[0];
+            Assert.That(career.Tiers[0].Songs.ConvertAll(s => s.Name), Is.EqualTo(new[] { "Second by name", "First by name" }));
+            Assert.That(career.EnginePreset, Is.Null);
+        }
+
+        [TestCase("Guitar Hero", "", ExpectedResult = "GH1")]
+        [TestCase("Guitar Hero III - Legends of Rock", "", ExpectedResult = "GH3")]
+        [TestCase("Guitar Hero World Tour", "", ExpectedResult = "GHWT")]
+        [TestCase("Rock Band 2", "", ExpectedResult = "RB2")]
+        [TestCase("Rock Band", "", ExpectedResult = "RB1")]
+        [TestCase("Whatever", "rb3", ExpectedResult = "RB3")]
+        [TestCase("Whatever", "", ExpectedResult = null)]
+        public string? GuessesPreset(string folder, string source) =>
+            CareerGenerator.GuessEnginePreset(folder, new[] { Song("x", "x", source) });
+    }
+}

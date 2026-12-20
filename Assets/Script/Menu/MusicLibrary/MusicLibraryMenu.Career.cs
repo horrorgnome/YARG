@@ -100,6 +100,26 @@ namespace YARG.Menu.MusicLibrary
                 }
             }
 
+            list.Add(new ButtonViewType("Make careers from song folders", CAREER_ICON, () =>
+            {
+                if (SongContainer.Count == 0)
+                {
+                    ToastManager.ToastWarning("Your song library is empty. Add your songs folder in Settings > Songs and scan it first.");
+                    return;
+                }
+
+                var made = CareerManager.GenerateCareersFromFolders();
+                Refresh();
+                if (made.Count == 0)
+                {
+                    ToastManager.ToastWarning("No new careers made. Careers need a folder per game with a folder per tier inside it, and existing careers are skipped.");
+                }
+                else
+                {
+                    ToastManager.ToastSuccess($"Made {made.Count} career(s): {string.Join(", ", made)}");
+                }
+            }, CAREER_RELOAD_ID, "One career per game folder, one tier per subfolder"));
+
             list.Add(new ButtonViewType("Open careers folder", CAREER_ICON, () =>
             {
                 System.IO.Directory.CreateDirectory(CareerManager.CareerDirectory);
