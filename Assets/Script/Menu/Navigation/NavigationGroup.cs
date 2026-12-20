@@ -102,6 +102,27 @@ namespace YARG.Menu.Navigation
             _AddNavigatable(navigatable);
         }
 
+        /// <summary>
+        /// Adds a navigatable right after another one that is already in this group,
+        /// so controller navigation follows the on-screen order.
+        /// </summary>
+        public void InsertNavigatableAfter(NavigatableBehaviour existing, NavigatableBehaviour navigatable)
+        {
+            if (_navigatables.Contains(navigatable))
+                return;
+
+            int index = _navigatables.IndexOf(existing);
+            if (index < 0)
+            {
+                _AddNavigatable(navigatable);
+                return;
+            }
+
+            _navigatables.Insert(index + 1, navigatable);
+            navigatable.NavigationGroup = this;
+            navigatable.SelectionStateChanged += OnSelectionStateChanged;
+        }
+
         public void AddNavigatable(GameObject gameObj)
         {
             if (!gameObj.TryGetComponent<NavigatableBehaviour>(out var navigatable))

@@ -4,6 +4,7 @@ using System.Linq;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using YARG.Career;
 using YARG.Core.Audio;
 using YARG.Core.Chart;
 using YARG.Core.Engine;
@@ -665,7 +666,9 @@ namespace YARG.Gameplay
                     Instrument = profile.CurrentInstrument,
                     Difficulty = profile.CurrentDifficulty,
 
-                    EnginePresetId = profile.EnginePreset,
+                    EnginePresetId = profile.GameMode == GameMode.FiveFretGuitar
+                        ? CareerManager.GetEnginePresetOverride()?.Id ?? profile.EnginePreset
+                        : profile.EnginePreset,
 
                     Score = player.Score,
                     Stars = StarAmountHelper.GetStarsFromInt((int) player.Stars),
@@ -685,6 +688,16 @@ namespace YARG.Gameplay
             if (validScoreCount == 0)
             {
                 return;
+            }
+
+            // Count this song towards the active career, if there is one
+            try
+            {
+                CareerManager.RecordResults(Song, playerEntries);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to record career progress!");
             }
 
             int humanBandScore = 0;

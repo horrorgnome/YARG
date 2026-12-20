@@ -28,7 +28,8 @@ namespace YARG.Menu.MusicLibrary
     public enum MusicLibraryMode
     {
         QuickPlay,
-        Practice
+        Practice,
+        Career
     }
 
     public enum MusicLibraryReloadState
@@ -43,7 +44,9 @@ namespace YARG.Menu.MusicLibrary
         Library,
         PlaylistSelect,
         Playlist,
-        Show
+        Show,
+        CareerSelect,
+        Career
     }
 
     public partial class MusicLibraryMenu : ListMenu<ViewType, SongView>
@@ -164,6 +167,17 @@ namespace YARG.Menu.MusicLibrary
 
             StemSettings.ApplySettings = SettingsManager.Settings.ApplyVolumesInMusicLibrary.Value;
             _previewDelay = 0;
+
+            // Career mode uses its own lists, so pick the right one before refreshing
+            if (LibraryMode == MusicLibraryMode.Career)
+            {
+                EnterCareerModeOnEnable();
+            }
+            else if (MenuState is MenuState.CareerSelect or MenuState.Career)
+            {
+                MenuState = MenuState.Library;
+            }
+
             if (_reloadState == MusicLibraryReloadState.Full)
             {
                 Refresh();
@@ -217,6 +231,7 @@ namespace YARG.Menu.MusicLibrary
             {
                 MusicLibraryMode.QuickPlay => Localize.Key("Menu.Main.Options.Quickplay"),
                 MusicLibraryMode.Practice  => Localize.Key("Menu.Main.Options.Practice"),
+                MusicLibraryMode.Career    => Localize.Key("Menu.Main.Options.Career"),
                 _                          => throw new Exception("Unreachable.")
             };
 
@@ -403,6 +418,8 @@ namespace YARG.Menu.MusicLibrary
                 MenuState.PlaylistSelect => CreatePlaylistSelectViewList(),
                 MenuState.Playlist       => CreatePlaylistViewList(),
                 MenuState.Show           => CreateShowViewList(),
+                MenuState.CareerSelect   => CreateCareerSelectViewList(),
+                MenuState.Career         => CreateCareerViewList(),
                 _                        => throw new Exception("Unreachable.")
             };
 
@@ -837,6 +854,12 @@ namespace YARG.Menu.MusicLibrary
                     break;
                 case MenuState.Library:
                     ExitLibrary();
+                    break;
+                case MenuState.CareerSelect:
+                    ExitCareerMode();
+                    break;
+                case MenuState.Career:
+                    ExitCareerView();
                     break;
             }
         }

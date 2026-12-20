@@ -26,6 +26,16 @@ namespace YARG.Menu.Navigation
             _onClick.RemoveAllListeners();
         }
 
+        /// <summary>
+        /// Replaces every click action, including ones set up in the editor.
+        /// Used when a button is copied at runtime.
+        /// </summary>
+        public void ReplaceOnClickEvent(UnityAction a)
+        {
+            _onClick = new Button.ButtonClickedEvent();
+            _onClick.AddListener(a);
+        }
+
         public void SetOnClickEvent(UnityAction a)
         {
             _onClick.RemoveAllListeners();

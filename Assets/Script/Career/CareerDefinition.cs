@@ -1,0 +1,189 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using YARG.Core.Song;
+
+namespace YARG.Career
+{
+    /// <summary>
+    /// How tiers in a career are unlocked.
+    /// </summary>
+    public enum CareerUnlockStyle
+    {
+        /// <summary>
+        /// Guitar Hero style: finish a tier (beat its encore, or enough of its songs)
+        /// to open the next one.
+        /// </summary>
+        Tiers,
+
+        /// <summary>
+        /// Rock Band style: a tier opens once you've earned enough stars across the career.
+        /// </summary>
+        Stars,
+    }
+
+    /// <summary>
+    /// One song in a career setlist. Matched against the player's own library,
+    /// by <see cref="Hash"/> if given, otherwise by name and artist.
+    /// </summary>
+    public class CareerSongRef
+    {
+        [JsonProperty("name")]
+        public string Name = string.Empty;
+
+        [JsonProperty("artist")]
+        public string Artist = string.Empty;
+
+        /// <summary>
+        /// Optional: the song's checksum, for when name and artist aren't unique.
+        /// </summary>
+        [JsonProperty("hash", NullValueHandling = NullValueHandling.Ignore)]
+        public string? Hash;
+
+        /// <summary>
+        /// A stable key used to store progress for this song.
+        /// </summary>
+        [JsonIgnore]
+        public string Key => !string.IsNullOrWhiteSpace(Hash)
+            ? "hash:" + Hash!.Trim().ToLowerInvariant()
+            : "song:" + new SortString(Artist).SearchStr + "|" + new SortString(Name).SearchStr;
+
+        public bool Matches(SongEntry song)
+        {
+            if (!string.IsNullOrWhiteSpace(Hash))
+            {
+                return string.Equals(song.Hash.ToString(), Hash!.Trim(), StringComparison.OrdinalIgnoreCase);
+            }
+
+            return Matches(song.Name, song.Artist);
+        }
+
+        public bool Matches(SortString name, SortString artist)
+        {
+            return name.SearchStr == new SortString(Name).SearchStr &&
+                artist.SearchStr == new SortString(Artist).SearchStr;
+        }
+
+        public override string ToString() => $"{Artist} - {Name}";
+    }
+
+    public class CareerTier
+    {
+        [JsonProperty("name")]
+        public string Name = string.Empty;
+
+        /// <summary>
+        /// Optional: shown next to the tier name.
+        /// </summary>
+        [JsonProperty("venue", NullValueHandling = NullValueHandling.Ignore)]
+        public string? Venue;
+
+        [JsonProperty("songs")]
+        public List<CareerSongRef> Songs = new();
+
+        /// <summary>
+        /// Optional: a song that only becomes available after <see cref="SongsToBeat"/> songs
+        /// in this tier are beaten. Beating it completes the tier.
+        /// </summary>
+        [JsonProperty("encore", NullValueHandling = NullValueHandling.Ignore)]
+        public CareerSongRef? Encore;
+
+        /// <summary>
+        /// How many of <see cref="Songs"/> must be beaten to open the encore
+        /// (or to complete the tier if there is no encore). Defaults to all of them.
+        /// </summary>
+        [JsonProperty("songsToBeat", NullValueHandling = NullValueHandling.Ignore)]
+        public int? SongsToBeat;
+
+        /// <summary>
+        /// Only used with <see cref="CareerUnlockStyle.Stars"/>: total career stars
+        /// needed to open this tier.
+        /// </summary>
+        [JsonProperty("starsToUnlock")]
+        public int StarsToUnlock;
+
+        [JsonIgnore]
+        public int RequiredSongs => Math.Clamp(SongsToBeat ?? Songs.Count, 0, Songs.Count);
+    }
+
+    /// <summary>
+    /// A career, loaded from a .json file the player writes and keeps on their own computer.
+    /// </summary>
+    public class CareerDefinition
+    {
+        /// <summary>
+        /// Set from the file name when loading. Used to store progress.
+        /// </summary>
+        [JsonIgnore]
+        public string Id = string.Empty;
+
+        [JsonProperty("name")]
+        public string Name = string.Empty;
+
+        [JsonProperty("description", NullValueHandling = NullValueHandling.Ignore)]
+        public string? Description;
+
+        /// <summary>
+        /// Optional: the name of the engine preset to use for guitar and bass
+        /// while playing this career, such as "GH2".
+        /// </summary>
+        [JsonProperty("enginePreset", NullValueHandling = NullValueHandling.Ignore)]
+        public string? EnginePreset;
+
+        [JsonProperty("unlockStyle")]
+        public CareerUnlockStyle UnlockStyle = CareerUnlockStyle.Tiers;
+
+        /// <summary>
+        /// Stars needed on a song for it to count as beaten. 0 means just finishing it.
+        /// </summary>
+        [JsonProperty("minimumStarsToBeat")]
+        public int MinimumStarsToBeat;
+
+        [JsonProperty("tiers")]
+        public List<CareerTier> Tiers = new();
+
+        public IEnumerable<CareerSongRef> AllSongs()
+        {
+            foreach (var tier in Tiers)
+            {
+                foreach (var song in tier.Songs)
+                {
+                    yield return song;
+                }
+
+                if (tier.Encore is not null)
+                {
+                    yield return tier.Encore;
+                }
+            }
+        }
+
+        public static CareerDefinition FromJson(string id, string json)
+        {
+            var settings = new JsonSerializerSettings
+            {
+                Converters = { new Newtonsoft.Json.Converters.StringEnumConverter() },
+                MissingMemberHandling = MissingMemberHandling.Ignore,
+            };
+
+            var career = JsonConvert.DeserializeObject<CareerDefinition>(json, settings)
+                ?? throw new FormatException("The career file is empty.");
+            career.Id = id;
+
+            if (string.IsNullOrWhiteSpace(career.Name))
+            {
+                career.Name = id;
+            }
+
+            career.Tiers ??= new List<CareerTier>();
+            foreach (var tier in career.Tiers)
+            {
+                tier.Songs ??= new List<CareerSongRef>();
+            }
+
+            return career;
+        }
+    }
+}
