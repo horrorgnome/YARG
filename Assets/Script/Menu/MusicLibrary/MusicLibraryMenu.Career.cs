@@ -8,6 +8,7 @@ using YARG.Core.Song;
 using YARG.Helpers;
 using YARG.Menu.Persistent;
 using YARG.Player;
+using YARG.Song;
 
 namespace YARG.Menu.MusicLibrary
 {
@@ -186,9 +187,11 @@ namespace YARG.Menu.MusicLibrary
             var entry = CareerManager.FindSong(songState.Song);
             if (entry is null)
             {
+                string missingReason = SongContainer.Count == 0
+                    ? "Your song library is empty here. Add your songs folder in Settings > Songs and scan it."
+                    : "No song in your library has this name. Check the spelling against the song's name in Quickplay.";
                 return new ButtonViewType($"[Missing] {prefix}{songState.Song}", CAREER_ICON,
-                    () => ToastManager.ToastWarning("This song isn't in your library. Check the name and artist in the career file."),
-                    CAREER_LOCKED_ID);
+                    () => ToastManager.ToastWarning(missingReason), CAREER_LOCKED_ID);
             }
 
             _totalSongCount++;

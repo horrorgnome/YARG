@@ -48,7 +48,7 @@ namespace YARG.Career
         [JsonIgnore]
         public string Key => !string.IsNullOrWhiteSpace(Hash)
             ? "hash:" + Hash!.Trim().ToLowerInvariant()
-            : "song:" + new SortString(Artist).SearchStr + "|" + new SortString(Name).SearchStr;
+            : "song:" + Normalize(new SortString(Artist).SearchStr) + "|" + Normalize(new SortString(Name).SearchStr);
 
         public bool Matches(SongEntry song)
         {
@@ -62,8 +62,39 @@ namespace YARG.Career
 
         public bool Matches(SortString name, SortString artist)
         {
-            return name.SearchStr == new SortString(Name).SearchStr &&
-                artist.SearchStr == new SortString(Artist).SearchStr;
+            return MatchesName(name) && Normalize(artist.SearchStr) == Normalize(new SortString(Artist).SearchStr);
+        }
+
+        /// <summary>
+        /// Compares only the song name, used as a fallback when the artist is spelled differently.
+        /// </summary>
+        public bool MatchesName(SortString name)
+        {
+            return Normalize(name.SearchStr) == Normalize(new SortString(Name).SearchStr);
+        }
+
+        /// <summary>
+        /// Lower case, letters and digits only, without a leading "the", so that
+        /// "The Band", "band" and "Band!" all match.
+        /// </summary>
+        public static string Normalize(string text)
+        {
+            string lower = text.Trim().ToLowerInvariant();
+            if (lower.StartsWith("the "))
+            {
+                lower = lower.Substring(4);
+            }
+
+            var builder = new System.Text.StringBuilder(lower.Length);
+            foreach (char c in lower)
+            {
+                if (char.IsLetterOrDigit(c))
+                {
+                    builder.Append(c);
+                }
+            }
+
+            return builder.ToString();
         }
 
         public override string ToString() => $"{Artist} - {Name}";

@@ -128,6 +128,8 @@ public class CareerTests
         {
             Assert.That(song.Matches(new SortString("song a"), new SortString("BAND A")), Is.True);
             Assert.That(song.Matches(new SortString("Song B"), new SortString("Band A")), Is.False);
+            Assert.That(song.Matches(new SortString("Song A!"), new SortString("The Band A")), Is.True);
+            Assert.That(song.MatchesName(new SortString("song-a")), Is.True);
         });
     }
 

@@ -104,14 +104,29 @@ namespace YARG.Career
         /// </summary>
         public static SongEntry? FindSong(CareerSongRef song)
         {
-            SongEntry? fallback = null;
-            foreach (var entry in SongContainer.Songs)
+            // First try name and artist (or the hash, if the career gives one)
+            var match = PickBest(SongContainer.Songs.Where(song.Matches));
+            if (match is not null || !string.IsNullOrWhiteSpace(song.Hash))
             {
-                if (!song.Matches(entry))
-                {
-                    continue;
-                }
+                return match;
+            }
 
+            // Otherwise accept a match on the name alone, as long as only one song has that name
+            var byName = SongContainer.Songs.Where(e => song.MatchesName(e.Name)).ToList();
+            var distinct = byName.Where(e => !e.IsDuplicate).ToList();
+            if (distinct.Count == 1)
+            {
+                return distinct[0];
+            }
+
+            return distinct.Count == 0 && byName.Count > 0 ? byName[0] : null;
+        }
+
+        private static SongEntry? PickBest(IEnumerable<SongEntry> songs)
+        {
+            SongEntry? fallback = null;
+            foreach (var entry in songs)
+            {
                 if (!entry.IsDuplicate)
                 {
                     return entry;
@@ -155,7 +170,8 @@ namespace YARG.Career
                 return;
             }
 
-            var careerSong = career.AllSongs().FirstOrDefault(s => s.Matches(song));
+            var careerSong = career.AllSongs().FirstOrDefault(s => s.Matches(song)) ??
+                career.AllSongs().FirstOrDefault(s => FindSong(s) is { } found && found.Hash.Equals(song.Hash));
             if (careerSong is null)
             {
                 return;
