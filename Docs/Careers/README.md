@@ -45,6 +45,7 @@ The table needs a song title column, an artist column and a tier column. Tiers a
 preset: GH2
 songsToBeat: 4
 1. Opening Licks
+Venue: Venue Name
 Song Title - Artist
 Another Song - Another Artist
 Encore: Encore Song - Encore Artist
@@ -52,7 +53,7 @@ Encore: Encore Song - Encore Artist
 ...
 ```
 
-A line on its own is a tier name. `Song - Artist` lines are its songs, in order. `Encore:` marks the encore.
+A line on its own is a tier name. `Venue: Name` under it sets the tier's venue. `Song - Artist` lines are its songs, in the order you write them. `Encore:` marks the encore.
 
 A whole tier on one line works too, with songs split by `;`:
 

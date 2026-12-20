@@ -136,6 +136,18 @@ namespace YARG.Career
             {
                 string trimmed = line.Trim().TrimStart('-', '*', '•').Trim();
 
+                // "Venue: The Rock Club" under a tier heading
+                var venue = Regex.Match(trimmed, @"^venue\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                if (venue.Success)
+                {
+                    if (current is not null)
+                    {
+                        current.Venue = TrimEndPunctuation(venue.Groups[1].Value);
+                    }
+
+                    continue;
+                }
+
                 // "Encore: Song - Artist"
                 var encore = Regex.Match(trimmed, @"^encore\s*:\s*(.*)$", RegexOptions.IgnoreCase);
                 if (encore.Success)

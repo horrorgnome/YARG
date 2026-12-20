@@ -620,6 +620,7 @@ namespace CareerTests
                 "preset: GH3",
                 "songsToBeat: 3",
                 "1. Starting Out Small",
+                "Venue: The Small Club",
                 "Song One - Artist One",
                 "2. Song - Two - Artist Two",
                 "Encore: Big Finish - Artist Three",
@@ -633,6 +634,7 @@ namespace CareerTests
                 Assert.That(career.EnginePreset, Is.EqualTo("GH3"));
                 Assert.That(career.Tiers, Has.Count.EqualTo(2));
                 Assert.That(career.Tiers[0].Name, Is.EqualTo("Starting Out Small"));
+                Assert.That(career.Tiers[0].Venue, Is.EqualTo("The Small Club"));
                 Assert.That(career.Tiers[0].Songs.Select(s => s.Name), Is.EqualTo(new[] { "Song One", "Song - Two" }));
                 Assert.That(career.Tiers[0].Encore!.Artist, Is.EqualTo("Artist Three"));
                 Assert.That(career.Tiers[0].RequiredSongs(YARG.Core.Difficulty.Expert), Is.EqualTo(2));
