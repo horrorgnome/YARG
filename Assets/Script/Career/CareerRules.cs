@@ -16,6 +16,21 @@ namespace YARG.Career
         public CareerSongResult? Result;
     }
 
+    public class CareerGigState
+    {
+        public CareerGig Gig = null!;
+        public string Key = string.Empty;
+        public bool IsUnlocked;
+        public bool IsComplete => Result is not null;
+        public CareerSongResult? Result;
+
+        /// <summary>False for a mystery setlist that hasn't been played yet.</summary>
+        public bool IsRevealed;
+
+        /// <summary>For a make-your-own setlist: the songs the player can pick from.</summary>
+        public List<CareerSongRef> Pool = new();
+    }
+
     public class CareerTierState
     {
         public CareerTier Tier = null!;
@@ -25,6 +40,9 @@ namespace YARG.Career
         public int SongsBeaten;
         public int RequiredSongs;
         public List<CareerSongState> Songs = new();
+        public int GigsBeaten;
+        public int RequiredGigs;
+        public List<CareerGigState> Gigs = new();
     }
 
     public class CareerStoreItemState
@@ -62,28 +80,46 @@ namespace YARG.Career
 
         /// <param name="getResult">The player's best result on a song, on a difficulty.</param>
         /// <param name="isBought">Whether a store item has been bought.</param>
+        /// <param name="getGigResult">The player's best result on a gig (by its key), on a difficulty.</param>
         public static CareerState Evaluate(CareerDefinition career, Difficulty difficulty,
-            Func<CareerSongRef, Difficulty, CareerSongResult?> getResult, Func<CareerStoreItem, bool>? isBought = null)
+            Func<CareerSongRef, Difficulty, CareerSongResult?> getResult, Func<CareerStoreItem, bool>? isBought = null,
+            Func<string, Difficulty, CareerSongResult?>? getGigResult = null)
         {
             isBought ??= _ => false;
+            getGigResult ??= (_, _) => null;
             var state = new CareerState { Difficulty = difficulty };
 
-            // Count stars, fans and cash first, because they can unlock tiers and store items
-            int cashEarned = 0;
-            foreach (var song in career.AllSongs())
+            // Stars from single songs plus stars from finished gigs
+            int StarsOn(Difficulty starDifficulty)
             {
-                int stars = getResult(song, difficulty)?.BestStars ?? 0;
-                state.TotalStars += stars;
-                state.Fans += stars * (career.FansPerStar?.Get(difficulty) ?? 0);
-
-                // Cash is shared between difficulties, like the classic games' stores
-                if (career.CashPerStar is not null)
+                int stars = 0;
+                foreach (var song in career.AllSongs())
                 {
-                    foreach (var cashDifficulty in AllDifficulties)
+                    stars += getResult(song, starDifficulty)?.BestStars ?? 0;
+                }
+
+                foreach (var tier in career.Tiers)
+                {
+                    foreach (var gig in tier.Gigs ?? new List<CareerGig>())
                     {
-                        int cashStars = getResult(song, cashDifficulty)?.BestStars ?? 0;
-                        cashEarned += cashStars * (career.CashPerStar.Get(cashDifficulty) ?? 0);
+                        stars += getGigResult(CareerGig.MakeKey(tier, gig), starDifficulty)?.BestStars ?? 0;
                     }
+                }
+
+                return stars;
+            }
+
+            // Count stars, fans and cash first, because they can unlock tiers and store items
+            state.TotalStars = StarsOn(difficulty);
+            state.Fans = state.TotalStars * (career.FansPerStar?.Get(difficulty) ?? 0);
+
+            // Cash is shared between difficulties, like the classic games' stores
+            int cashEarned = 0;
+            if (career.CashPerStar is not null)
+            {
+                foreach (var cashDifficulty in AllDifficulties)
+                {
+                    cashEarned += StarsOn(cashDifficulty) * (career.CashPerStar.Get(cashDifficulty) ?? 0);
                 }
             }
 
@@ -112,6 +148,8 @@ namespace YARG.Career
 
             bool hasEncores = career.HasEncores(difficulty);
             bool previousTierComplete = true;
+            // Songs unlocked so far, for make-your-own setlists
+            var unlockedSongs = new List<CareerSongRef>();
             for (int i = 0; i < career.Tiers.Count; i++)
             {
                 var tier = career.Tiers[i];
@@ -120,6 +158,7 @@ namespace YARG.Career
                     Tier = tier,
                     Index = i,
                     RequiredSongs = tier.RequiredSongs(difficulty),
+                    RequiredGigs = tier.RequiredGigs(difficulty),
                     IsUnlocked = career.UnlockStyle switch
                     {
                         CareerUnlockStyle.Stars => state.TotalStars >= tier.StarsToUnlock && state.Fans >= tier.FansToUnlock,
@@ -139,12 +178,54 @@ namespace YARG.Career
                     tierState.Songs.Add(songState);
                 }
 
-                bool enoughSongsBeaten = tierState.SongsBeaten >= tierState.RequiredSongs;
+                if (tierState.IsUnlocked)
+                {
+                    AddUnlocked(unlockedSongs, tier.Songs);
+                }
+
+                foreach (var gig in tier.Gigs ?? new List<CareerGig>())
+                {
+                    string key = CareerGig.MakeKey(tier, gig);
+                    var result = getGigResult(key, difficulty);
+                    var gigState = new CareerGigState
+                    {
+                        Gig = gig,
+                        Key = key,
+                        Result = result,
+                        IsUnlocked = tierState.IsUnlocked &&
+                            state.TotalStars >= gig.StarsToUnlock && state.Fans >= gig.FansToUnlock,
+                        IsRevealed = !gig.Mystery || result is not null,
+                    };
+
+                    if (gigState.IsUnlocked && gig.Choose <= 0)
+                    {
+                        AddUnlocked(unlockedSongs, gig.Songs);
+                    }
+
+                    if (gig.Choose > 0)
+                    {
+                        gigState.Pool = gig.Songs.Count > 0 ? gig.Songs.ToList() : unlockedSongs.ToList();
+                    }
+
+                    if (gigState.IsComplete)
+                    {
+                        tierState.GigsBeaten++;
+                    }
+
+                    tierState.Gigs.Add(gigState);
+                }
+
+                bool enoughSongsBeaten = tierState.SongsBeaten >= tierState.RequiredSongs &&
+                    tierState.GigsBeaten >= tierState.RequiredGigs;
                 if (tier.Encore is not null && hasEncores)
                 {
                     var encoreState = CreateSongState(career, tier.Encore, true, getResult(tier.Encore, difficulty));
                     encoreState.IsAvailable = tierState.IsUnlocked && enoughSongsBeaten;
                     tierState.Songs.Add(encoreState);
+                    if (encoreState.IsAvailable)
+                    {
+                        AddUnlocked(unlockedSongs, new[] { tier.Encore });
+                    }
 
                     tierState.IsComplete = tierState.IsUnlocked && encoreState.IsBeaten;
                 }
@@ -158,6 +239,17 @@ namespace YARG.Career
             }
 
             return state;
+        }
+
+        private static void AddUnlocked(List<CareerSongRef> unlocked, IEnumerable<CareerSongRef> songs)
+        {
+            foreach (var song in songs)
+            {
+                if (!unlocked.Any(s => s.Key == song.Key))
+                {
+                    unlocked.Add(song);
+                }
+            }
         }
 
         private static CareerSongState CreateSongState(CareerDefinition career, CareerSongRef song, bool isEncore,

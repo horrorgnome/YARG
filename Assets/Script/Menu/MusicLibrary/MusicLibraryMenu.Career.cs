@@ -17,11 +17,18 @@ namespace YARG.Menu.MusicLibrary
         private const int CAREER_SELECT_ID = 100;
         private const int CAREER_LOCKED_ID = 101;
         private const int CAREER_RELOAD_ID = 102;
+        private const int CAREER_GIG_ID = 103;
+        private const int CAREER_GIG_SONG_ID = 104;
 
         private const string CAREER_ICON = "MusicLibraryIcons[Playlists]";
         private const string CAREER_BACK_ICON = "MusicLibraryIcons[Back]";
 
         private static string _lastCareerId;
+
+        /// <summary>
+        /// Songs picked so far for each make-your-own-setlist gig, by gig key.
+        /// </summary>
+        private static readonly Dictionary<string, List<CareerSongRef>> _gigPicks = new();
 
         /// <summary>
         /// Called from OnEnable when the library is opened in career mode.
@@ -164,7 +171,21 @@ namespace YARG.Menu.MusicLibrary
                 }
                 else
                 {
-                    header += $"  ({tierState.SongsBeaten}/{tierState.RequiredSongs} beaten)";
+                    var progressParts = new List<string>();
+                    if (tierState.Tier.Songs.Count > 0)
+                    {
+                        progressParts.Add($"{tierState.SongsBeaten}/{tierState.RequiredSongs} beaten");
+                    }
+
+                    if (tierState.Gigs.Count > 0)
+                    {
+                        progressParts.Add($"{tierState.GigsBeaten}/{tierState.RequiredGigs} gigs");
+                    }
+
+                    if (progressParts.Count > 0)
+                    {
+                        header += $"  ({string.Join(", ", progressParts)})";
+                    }
                 }
 
                 var tierSongs = tierState.Songs
@@ -173,7 +194,18 @@ namespace YARG.Menu.MusicLibrary
                     .ToArray();
                 list.Add(new SortHeaderViewType(header, tierSongs.Length, tier.Name, tierSongs));
 
-                foreach (var songState in tierState.Songs)
+                foreach (var songState in tierState.Songs.Where(s => !s.IsEncore))
+                {
+                    list.Add(CreateCareerSongView(tierState, songState));
+                }
+
+                foreach (var gigState in tierState.Gigs)
+                {
+                    AddCareerGig(list, career, tierState, gigState);
+                }
+
+                // The encore comes last, after the tier's songs and gigs
+                foreach (var songState in tierState.Songs.Where(s => s.IsEncore))
                 {
                     list.Add(CreateCareerSongView(tierState, songState));
                 }
@@ -225,6 +257,152 @@ namespace YARG.Menu.MusicLibrary
                     }
                 }, CAREER_LOCKED_ID));
             }
+        }
+
+        private void AddCareerGig(List<ViewType> list, CareerDefinition career, CareerTierState tierState,
+            CareerGigState gigState)
+        {
+            var gig = gigState.Gig;
+            string title = string.IsNullOrWhiteSpace(gig.Venue) ? gig.Name : $"{gig.Name} at {gig.Venue}";
+
+            if (!gigState.IsUnlocked)
+            {
+                string reason = !tierState.IsUnlocked
+                    ? "Unlock this tier first"
+                    : gig.FansToUnlock > 0
+                        ? $"Needs {gig.StarsToUnlock} stars and {gig.FansToUnlock} fans"
+                        : $"Needs {gig.StarsToUnlock} stars";
+                list.Add(new ButtonViewType($"[Locked] Gig: {title}", CAREER_ICON,
+                    () => ToastManager.ToastWarning(reason), CAREER_GIG_ID));
+                return;
+            }
+
+            string best = gigState.Result is { } result ? $"  (best: {result.BestStars} stars)" : string.Empty;
+
+            if (gig.Choose > 0)
+            {
+                AddChooseGig(list, career, gigState, title, best);
+                return;
+            }
+
+            list.Add(new ButtonViewType($"Play gig: {title}{best}", CAREER_ICON,
+                () => StartCareerGig(career, gigState, gig.Songs), CAREER_GIG_ID,
+                gig.Mystery && !gigState.IsRevealed ? "Mystery setlist" : $"{gig.Songs.Count} songs, played back-to-back"));
+
+            for (int i = 0; i < gig.Songs.Count; i++)
+            {
+                var song = gig.Songs[i];
+                string label = gigState.IsRevealed ? song.ToString() : "???";
+                if (gigState.IsRevealed && CareerManager.FindSong(song) is null)
+                {
+                    label = $"[Missing] {label}";
+                }
+
+                list.Add(new ButtonViewType($"    {i + 1}. {label}", CAREER_ICON,
+                    () => ToastManager.ToastWarning("Gig songs are played together. Pick \"Play gig\" above."),
+                    CAREER_GIG_SONG_ID));
+            }
+        }
+
+        private void AddChooseGig(List<ViewType> list, CareerDefinition career, CareerGigState gigState, string title,
+            string best)
+        {
+            var gig = gigState.Gig;
+            if (!_gigPicks.TryGetValue(gigState.Key, out var picks))
+            {
+                _gigPicks[gigState.Key] = picks = new List<CareerSongRef>();
+            }
+
+            // Drop picks that are no longer in the pool (for example after editing the career file)
+            picks.RemoveAll(p => !gigState.Pool.Any(s => s.Key == p.Key));
+
+            int remaining = gig.Choose - picks.Count;
+            if (remaining > 0)
+            {
+                list.Add(new ButtonViewType($"Gig: {title}: pick {remaining} more song(s){best}", CAREER_ICON,
+                    () => ToastManager.ToastWarning($"Pick {gig.Choose} songs below, then start the gig."),
+                    CAREER_GIG_ID, "Make your own setlist"));
+            }
+            else
+            {
+                list.Add(new ButtonViewType($"Play gig: {title}{best}", CAREER_ICON,
+                    () => StartCareerGig(career, gigState, picks.ToList()), CAREER_GIG_ID,
+                    "Make your own setlist"));
+            }
+
+            if (gigState.Pool.Count == 0)
+            {
+                list.Add(new ButtonViewType("    No songs unlocked yet", CAREER_ICON, () => { }, CAREER_GIG_SONG_ID));
+                return;
+            }
+
+            foreach (var song in gigState.Pool)
+            {
+                int pickIndex = picks.FindIndex(p => p.Key == song.Key);
+                string mark = pickIndex >= 0 ? $"[{pickIndex + 1}]" : "[  ]";
+                var picked = song;
+                list.Add(new ButtonViewType($"    {mark} {song}", CAREER_ICON, () =>
+                {
+                    int existing = picks.FindIndex(p => p.Key == picked.Key);
+                    if (existing >= 0)
+                    {
+                        picks.RemoveAt(existing);
+                    }
+                    else if (picks.Count < gig.Choose)
+                    {
+                        picks.Add(picked);
+                    }
+                    else
+                    {
+                        ToastManager.ToastWarning($"You've already picked {gig.Choose} songs. Pick one again to remove it.");
+                        return;
+                    }
+
+                    int index = SelectedIndex;
+                    Refresh();
+                    SelectedIndex = index;
+                }, CAREER_GIG_SONG_ID));
+            }
+        }
+
+        private void StartCareerGig(CareerDefinition career, CareerGigState gigState, List<CareerSongRef> setlist)
+        {
+            if (PlayerContainer.Players.Count <= 0)
+            {
+                ToastManager.ToastWarning("Add a player before starting a gig.");
+                return;
+            }
+
+            if (setlist.Count == 0)
+            {
+                ToastManager.ToastWarning("This gig has no songs.");
+                return;
+            }
+
+            var entries = new List<SongEntry>();
+            foreach (var song in setlist)
+            {
+                var entry = CareerManager.FindSong(song);
+                if (entry is null)
+                {
+                    ToastManager.ToastWarning($"Can't start the gig: {song} isn't in your library.");
+                    return;
+                }
+
+                entries.Add(entry);
+            }
+
+            CareerManager.StartGig(career, gigState, entries);
+            _gigPicks.Remove(gigState.Key);
+
+            ResetMainLibraryIndex();
+            SetReload(MusicLibraryReloadState.Partial);
+
+            GlobalVariables.State.PlayingAShow = true;
+            GlobalVariables.State.ShowSongs = entries;
+            GlobalVariables.State.CurrentSong = entries[0];
+            GlobalVariables.State.ShowIndex = 0;
+            MenuManager.Instance.PushMenu(MenuManager.Menu.DifficultySelect);
         }
 
         private ViewType CreateCareerSongView(CareerTierState tierState, CareerSongState songState)

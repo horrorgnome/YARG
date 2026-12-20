@@ -34,6 +34,25 @@ namespace YARG.Career
         [JsonProperty("purchases")]
         public Dictionary<string, List<string>> Purchases = new();
 
+        /// <summary>
+        /// Best result of each finished gig. Stars are the gig's total stars.
+        /// </summary>
+        [JsonProperty("gigs")]
+        public Dictionary<string, CareerSongResult> Gigs = new();
+
+        public CareerSongResult? GetGigResult(string careerId, Guid profileId, Difficulty difficulty, string gigKey)
+        {
+            return Gigs.TryGetValue(MakeKey(careerId, profileId, difficulty, gigKey), out var result) ? result : null;
+        }
+
+        /// <summary>
+        /// Records a finished gig, keeping the best total stars and score.
+        /// </summary>
+        public bool RecordGig(string careerId, Guid profileId, Difficulty difficulty, string gigKey, int stars, int score)
+        {
+            return RecordInto(Gigs, MakeKey(careerId, profileId, difficulty, gigKey), stars, score);
+        }
+
         public static string MakeProfileKey(string careerId, Guid profileId) => $"{careerId}|{profileId:N}";
 
         public bool IsBought(string careerId, Guid profileId, CareerStoreItem item)
@@ -74,10 +93,14 @@ namespace YARG.Career
         public bool Record(string careerId, Guid profileId, Difficulty difficulty, CareerSongRef song, int stars,
             int score)
         {
-            string key = MakeKey(careerId, profileId, difficulty, song.Key);
-            if (!Results.TryGetValue(key, out var result))
+            return RecordInto(Results, MakeKey(careerId, profileId, difficulty, song.Key), stars, score);
+        }
+
+        private static bool RecordInto(Dictionary<string, CareerSongResult> results, string key, int stars, int score)
+        {
+            if (!results.TryGetValue(key, out var result))
             {
-                Results[key] = new CareerSongResult { BestStars = stars, BestScore = score };
+                results[key] = new CareerSongResult { BestStars = stars, BestScore = score };
                 return true;
             }
 
@@ -104,6 +127,7 @@ namespace YARG.Career
             var progress = JsonConvert.DeserializeObject<CareerProgress>(json) ?? new CareerProgress();
             progress.Results ??= new Dictionary<string, CareerSongResult>();
             progress.Purchases ??= new Dictionary<string, List<string>>();
+            progress.Gigs ??= new Dictionary<string, CareerSongResult>();
             return progress;
         }
     }

@@ -143,8 +143,78 @@ namespace YARG.Career
         [JsonProperty("fansToUnlock")]
         public int FansToUnlock;
 
+        /// <summary>
+        /// Optional: Rock Band style gigs. Each gig is a setlist played back-to-back.
+        /// </summary>
+        [JsonProperty("gigs", NullValueHandling = NullValueHandling.Ignore)]
+        public List<CareerGig>? Gigs;
+
+        /// <summary>
+        /// How many of <see cref="Gigs"/> must be finished to complete the tier. Defaults to all of them.
+        /// </summary>
+        [JsonProperty("gigsToBeat", NullValueHandling = NullValueHandling.Ignore)]
+        public DifficultyValue? GigsToBeat;
+
         public int RequiredSongs(Difficulty difficulty) =>
             Math.Clamp(SongsToBeat?.Get(difficulty) ?? Songs.Count, 0, Songs.Count);
+
+        public int RequiredGigs(Difficulty difficulty)
+        {
+            int count = Gigs?.Count ?? 0;
+            return Math.Clamp(GigsToBeat?.Get(difficulty) ?? count, 0, count);
+        }
+    }
+
+    /// <summary>
+    /// A Rock Band style gig: a setlist played back-to-back as one show.
+    /// Its stars are the total stars of every song in the setlist.
+    /// </summary>
+    public class CareerGig
+    {
+        [JsonProperty("name")]
+        public string Name = string.Empty;
+
+        [JsonProperty("venue", NullValueHandling = NullValueHandling.Ignore)]
+        public string? Venue;
+
+        /// <summary>
+        /// The setlist, in order. For a <see cref="Choose"/> gig, the songs to choose from
+        /// (leave empty to choose from every song unlocked so far).
+        /// </summary>
+        [JsonProperty("songs")]
+        public List<CareerSongRef> Songs = new();
+
+        /// <summary>
+        /// Mystery setlist: the songs stay hidden until the gig has been played once.
+        /// </summary>
+        [JsonProperty("mystery")]
+        public bool Mystery;
+
+        /// <summary>
+        /// Make-your-own setlist: if above 0, the player picks this many songs.
+        /// </summary>
+        [JsonProperty("choose")]
+        public int Choose;
+
+        /// <summary>
+        /// Total career stars needed to open this gig.
+        /// </summary>
+        [JsonProperty("starsToUnlock")]
+        public int StarsToUnlock;
+
+        /// <summary>
+        /// Fans needed to open this gig.
+        /// </summary>
+        [JsonProperty("fansToUnlock")]
+        public int FansToUnlock;
+
+        /// <summary>
+        /// Used to save progress. Based on the tier and gig names, so reordering the file keeps progress.
+        /// </summary>
+        public static string MakeKey(CareerTier tier, CareerGig gig) =>
+            $"gig:{CareerSongRef.Normalize(tier.Name)}/{CareerSongRef.Normalize(gig.Name)}";
+
+        public override string ToString() => Name;
     }
 
     /// <summary>
@@ -258,6 +328,14 @@ namespace YARG.Career
             foreach (var tier in career.Tiers)
             {
                 tier.Songs ??= new List<CareerSongRef>();
+                if (tier.Gigs is not null)
+                {
+                    tier.Gigs.RemoveAll(g => g is null);
+                    foreach (var gig in tier.Gigs)
+                    {
+                        gig.Songs ??= new List<CareerSongRef>();
+                    }
+                }
             }
 
             return career;

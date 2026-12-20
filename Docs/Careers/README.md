@@ -42,9 +42,26 @@ Each tier:
 | `starsToUnlock` | Only for `"stars"` careers: total career stars needed to open this tier. |
 | `fansToUnlock` | Only for `"stars"` careers: fans needed to open this tier (on top of `starsToUnlock`). |
 
+### Gigs (Rock Band style)
+
+A tier can have `gigs` as well as (or instead of) `songs`. A gig is a setlist played back-to-back as one show, like Rock Band's tour. Its stars are the total stars of every song in it, and they count towards your career stars, fans and cash. If you stop partway through, the gig doesn't count. Playing a gig again keeps your best total.
+
+| Gig field | What it does |
+|---|---|
+| `name` | Gig name. Keep names unique within a tier, because progress is saved by tier name and gig name. |
+| `venue` | Optional venue name. |
+| `songs` | The setlist, in order. |
+| `mystery` | `true` hides the songs as `???` until you've played the gig once. |
+| `choose` | Make your own setlist: you pick this many songs before starting. The songs to pick from are the gig's `songs`, or, if you leave `songs` out, every song unlocked so far in the career. |
+| `starsToUnlock`, `fansToUnlock` | Stars and fans needed to open the gig (on top of its tier being open). |
+
+On the tier, `gigsToBeat` sets how many gigs finish the tier (default: all of them). It can be one number or one per difficulty. If the tier has an encore, it opens once enough songs and gigs are done.
+
+See [`example-rb-tour.json`](example-rb-tour.json) for a full example.
+
 ### Values that change with difficulty
 
-`songsToBeat`, `cashPerStar` and `fansPerStar` can be a plain number, used on every difficulty:
+`songsToBeat`, `gigsToBeat`, `cashPerStar` and `fansPerStar` can be a plain number, used on every difficulty:
 
 ```json
 "songsToBeat": 4

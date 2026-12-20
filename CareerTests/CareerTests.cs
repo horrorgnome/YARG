@@ -342,3 +342,116 @@ namespace CareerTests
         }
     }
 }
+
+namespace CareerTests
+{
+    using System;
+    using System.Collections.Generic;
+    using NUnit.Framework;
+    using YARG.Career;
+    using YARG.Core;
+
+    public class CareerGigTests
+    {
+        private const string RB_TOUR = @"{
+            ""name"": ""Tour"",
+            ""unlockStyle"": ""stars"",
+            ""fansPerStar"": { ""default"": 10 },
+            ""tiers"": [
+                { ""name"": ""City 1"",
+                  ""gigs"": [
+                    { ""name"": ""Opening Gig"", ""songs"": [ {""name"": ""A"", ""artist"": ""X""}, {""name"": ""B"", ""artist"": ""X""} ] },
+                    { ""name"": ""Mystery Gig"", ""mystery"": true, ""starsToUnlock"": 5,
+                      ""songs"": [ {""name"": ""C"", ""artist"": ""X""} ] },
+                    { ""name"": ""Your Pick"", ""choose"": 2 }
+                  ] },
+                { ""name"": ""City 2"", ""starsToUnlock"": 8, ""fansToUnlock"": 80,
+                  ""gigs"": [ { ""name"": ""Big Show"", ""songs"": [ {""name"": ""D"", ""artist"": ""X""} ] } ] }
+            ]
+        }";
+
+        [Test]
+        public void ExampleTourParses()
+        {
+            string path = System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..",
+                "Docs", "Careers", "example-rb-tour.json");
+            var career = CareerDefinition.FromJson("example-rb-tour", System.IO.File.ReadAllText(path));
+            Assert.That(career.Tiers[0].Gigs, Has.Count.EqualTo(3));
+            Assert.That(career.Tiers[0].Gigs![2].Choose, Is.EqualTo(3));
+        }
+
+        private static CareerState Eval(CareerDefinition career, Dictionary<string, int> gigStars) =>
+            CareerRules.Evaluate(career, Difficulty.Expert, (_, _) => null, null,
+                (key, difficulty) => difficulty == Difficulty.Expert && gigStars.TryGetValue(key, out int stars)
+                    ? new CareerSongResult { BestStars = stars }
+                    : null);
+
+        private static string Key(CareerDefinition career, int tier, int gig) =>
+            CareerGig.MakeKey(career.Tiers[tier], career.Tiers[tier].Gigs![gig]);
+
+        [Test]
+        public void GigStarsUnlockGigsAndTiers()
+        {
+            var career = CareerDefinition.FromJson("tour", RB_TOUR);
+
+            var fresh = Eval(career, new Dictionary<string, int>());
+            Assert.Multiple(() =>
+            {
+                Assert.That(fresh.Tiers[0].Gigs[0].IsUnlocked, Is.True);
+                Assert.That(fresh.Tiers[0].Gigs[1].IsUnlocked, Is.False);
+                Assert.That(fresh.Tiers[0].Gigs[1].IsRevealed, Is.False);
+                Assert.That(fresh.Tiers[1].IsUnlocked, Is.False);
+                Assert.That(fresh.Tiers[0].RequiredGigs, Is.EqualTo(3));
+            });
+
+            var afterOpening = Eval(career, new Dictionary<string, int> { [Key(career, 0, 0)] = 8 });
+            Assert.Multiple(() =>
+            {
+                Assert.That(afterOpening.TotalStars, Is.EqualTo(8));
+                Assert.That(afterOpening.Fans, Is.EqualTo(80));
+                Assert.That(afterOpening.Tiers[0].Gigs[0].IsComplete, Is.True);
+                Assert.That(afterOpening.Tiers[0].Gigs[1].IsUnlocked, Is.True);
+                Assert.That(afterOpening.Tiers[0].GigsBeaten, Is.EqualTo(1));
+                Assert.That(afterOpening.Tiers[0].IsComplete, Is.False);
+                Assert.That(afterOpening.Tiers[1].IsUnlocked, Is.True);
+            });
+        }
+
+        [Test]
+        public void MysteryRevealsAfterPlayingAndChoosePoolHasUnlockedSongs()
+        {
+            var career = CareerDefinition.FromJson("tour", RB_TOUR);
+            var state = Eval(career, new Dictionary<string, int>
+            {
+                [Key(career, 0, 0)] = 5,
+                [Key(career, 0, 1)] = 3,
+                [Key(career, 0, 2)] = 6,
+            });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(state.Tiers[0].Gigs[1].IsRevealed, Is.True);
+                // Pool = songs from unlocked gigs so far: A, B (opening) and C (mystery)
+                Assert.That(state.Tiers[0].Gigs[2].Pool.ConvertAll(s => s.Name), Is.EqualTo(new[] { "A", "B", "C" }));
+                Assert.That(state.Tiers[0].IsComplete, Is.True);
+                Assert.That(state.TotalStars, Is.EqualTo(14));
+            });
+        }
+
+        [Test]
+        public void GigResultsRoundTrip()
+        {
+            var progress = new CareerProgress();
+            var profile = Guid.NewGuid();
+            Assert.That(progress.RecordGig("t", profile, Difficulty.Hard, "gig:a/b", 9, 1000), Is.True);
+            Assert.That(progress.RecordGig("t", profile, Difficulty.Hard, "gig:a/b", 7, 900), Is.False);
+
+            var loaded = CareerProgress.FromJson(progress.ToJson());
+            Assert.Multiple(() =>
+            {
+                Assert.That(loaded.GetGigResult("t", profile, Difficulty.Hard, "gig:a/b")!.BestStars, Is.EqualTo(9));
+                Assert.That(loaded.GetGigResult("t", profile, Difficulty.Expert, "gig:a/b"), Is.Null);
+            });
+        }
+    }
+}

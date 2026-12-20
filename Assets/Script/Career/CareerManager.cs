@@ -98,7 +98,131 @@ namespace YARG.Career
         {
             return CareerRules.Evaluate(career, difficulty,
                 (song, songDifficulty) => Progress.GetResult(career.Id, profileId, songDifficulty, song),
-                item => Progress.IsBought(career.Id, profileId, item));
+                item => Progress.IsBought(career.Id, profileId, item),
+                (gigKey, gigDifficulty) => Progress.GetGigResult(career.Id, profileId, gigDifficulty, gigKey));
+        }
+
+        /// <summary>
+        /// A gig being played right now: its setlist and each finished song's results.
+        /// </summary>
+        public class GigRun
+        {
+            public CareerDefinition Career = null!;
+            public CareerGig Gig = null!;
+            public string Key = string.Empty;
+            public List<SongEntry> Songs = new();
+
+            /// <summary>Per setlist position, per player.</summary>
+            public readonly Dictionary<int, Dictionary<Guid, GigSongResult>> Results = new();
+        }
+
+        public class GigSongResult
+        {
+            public Difficulty Difficulty;
+            public int Stars;
+            public int Score;
+        }
+
+        /// <summary>
+        /// The gig being played, or null. Set by the career screen when a gig starts.
+        /// </summary>
+        public static GigRun? ActiveGig { get; private set; }
+
+        public static void StartGig(CareerDefinition career, CareerGigState gig, List<SongEntry> songs)
+        {
+            ActiveGig = new GigRun
+            {
+                Career = career,
+                Gig = gig.Gig,
+                Key = gig.Key,
+                Songs = songs.ToList(),
+            };
+        }
+
+        public static void CancelGig() => ActiveGig = null;
+
+        /// <summary>
+        /// Adds a finished song to the active gig. When the last song is done, saves the gig.
+        /// </summary>
+        private static void RecordGigSong(CareerDefinition career, SongEntry song, List<PlayerScoreRecord> playerScores)
+        {
+            var gig = ActiveGig;
+            if (gig is null)
+            {
+                return;
+            }
+
+            var state = GlobalVariables.State;
+            int index = state.ShowIndex;
+            bool stillInGig = gig.Career.Id == career.Id && state.PlayingAShow &&
+                index >= 0 && index < gig.Songs.Count && gig.Songs[index].Hash.Equals(song.Hash);
+            if (!stillInGig)
+            {
+                // The player left the gig (ended the setlist early, or started something else)
+                ActiveGig = null;
+                return;
+            }
+
+            // A restarted song replaces its earlier result
+            var results = new Dictionary<Guid, GigSongResult>();
+            foreach (var score in playerScores.Where(s => !s.IsReplay))
+            {
+                results[score.PlayerId] = new GigSongResult
+                {
+                    Difficulty = score.Difficulty,
+                    Stars = score.Stars.GetStarCount(),
+                    Score = score.Score,
+                };
+            }
+
+            gig.Results[index] = results;
+
+            if (index != gig.Songs.Count - 1)
+            {
+                return;
+            }
+
+            ActiveGig = null;
+            if (Enumerable.Range(0, gig.Songs.Count).Any(i => !gig.Results.ContainsKey(i)))
+            {
+                return;
+            }
+
+            // Every song was played: total up each player's stars and save the gig
+            bool changed = false;
+            foreach (var playerId in results.Keys)
+            {
+                var perSong = new List<GigSongResult>();
+                foreach (var songResults in gig.Results.Values)
+                {
+                    if (songResults.TryGetValue(playerId, out var songResult))
+                    {
+                        perSong.Add(songResult);
+                    }
+                }
+
+                // Only count players who played every song in the gig
+                if (perSong.Count != gig.Songs.Count)
+                {
+                    continue;
+                }
+
+                var difficulty = perSong[0].Difficulty;
+                int stars = perSong.Sum(r => r.Stars);
+                int score = perSong.Sum(r => r.Score);
+
+                var before = GetState(career, playerId, difficulty);
+                changed |= Progress.RecordGig(career.Id, playerId, difficulty, gig.Key, stars, score);
+                var after = GetState(career, playerId, difficulty);
+
+                ToastManager.ToastSuccess($"Gig complete: {gig.Gig.Name}, {stars} stars!");
+                AnnounceUnlocks(before, after);
+            }
+
+            if (changed)
+            {
+                SaveProgress();
+            }
         }
 
         /// <summary>
@@ -197,6 +321,10 @@ namespace YARG.Career
                 return;
             }
 
+            var scores = playerScores.ToList();
+            RecordGigSong(career, song, scores);
+            playerScores = scores;
+
             var candidates = career.AllSongs().Concat(career.Store ?? new List<CareerStoreItem>()).ToList();
             var careerSong = candidates.FirstOrDefault(s => s.Matches(song)) ??
                 candidates.FirstOrDefault(s => FindSong(s) is { } found && found.Hash.Equals(song.Hash));
@@ -248,6 +376,14 @@ namespace YARG.Career
                 if (!tierBefore.IsUnlocked && tierAfter.IsUnlocked)
                 {
                     ToastManager.ToastSuccess($"Unlocked {tierAfter.Tier.Name}!");
+                }
+
+                for (int g = 0; g < tierAfter.Gigs.Count && g < tierBefore.Gigs.Count; g++)
+                {
+                    if (!tierBefore.Gigs[g].IsUnlocked && tierAfter.Gigs[g].IsUnlocked)
+                    {
+                        ToastManager.ToastSuccess($"New gig: {tierAfter.Gigs[g].Gig.Name}!");
+                    }
                 }
 
                 var encoreBefore = tierBefore.Songs.FirstOrDefault(s => s.IsEncore);
