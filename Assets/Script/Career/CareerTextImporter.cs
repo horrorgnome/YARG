@@ -110,25 +110,22 @@ namespace YARG.Career
 
             void AddSong(string text, bool isEncore)
             {
-                var song = ParseSongLine(text);
-                if (song is null)
+                foreach (var song in ParseSongs(text))
                 {
-                    return;
-                }
+                    if (current is null)
+                    {
+                        current = new CareerTier { Name = "Tier 1" };
+                        tiers.Add(current);
+                    }
 
-                if (current is null)
-                {
-                    current = new CareerTier { Name = "Tier 1" };
-                    tiers.Add(current);
-                }
-
-                if (isEncore && current.Name != BONUS)
-                {
-                    current.Encore = song;
-                }
-                else
-                {
-                    current.Songs.Add(song);
+                    if (isEncore && current.Name != BONUS)
+                    {
+                        current.Encore = song;
+                    }
+                    else
+                    {
+                        current.Songs.Add(song);
+                    }
                 }
             }
 
@@ -161,7 +158,7 @@ namespace YARG.Career
                 if (inline.Success)
                 {
                     var parts = inline.Groups[2].Value.Split(';').Select(TrimEndPunctuation).ToList();
-                    if (parts.Any(part => ParseSongLine(StripEncore(part, out _)) is not null))
+                    if (parts.Any(part => ParseSongs(StripEncore(part, out _)).Count > 0))
                     {
                         current = NewTier(tiers, inline.Groups[1].Value);
                         foreach (var part in parts)
@@ -173,15 +170,14 @@ namespace YARG.Career
                     }
                 }
 
-                var song = ParseSongLine(TrimEndPunctuation(trimmed));
-                if (song is null)
+                if (ParseSongs(TrimEndPunctuation(StripEncore(trimmed, out _))).Count == 0)
                 {
                     // A line that isn't a song starts a new tier
                     current = NewTier(tiers, trimmed.TrimEnd(':'));
                     continue;
                 }
 
-                AddSong(TrimEndPunctuation(trimmed), false);
+                AddSong(TrimEndPunctuation(StripEncore(trimmed, out bool lineIsEncore)), lineIsEncore);
             }
 
             return tiers.Where(t => t.Songs.Count > 0 || t.Encore is not null).ToList();
@@ -198,11 +194,21 @@ namespace YARG.Career
             return tier;
         }
 
+        /// <summary>
+        /// Removes an "encore:" label (and says so), or a "guitar duel:" / "boss battle:" label
+        /// (those songs are kept as ordinary songs, after the others).
+        /// </summary>
         private static string StripEncore(string text, out bool isEncore)
         {
             var match = Regex.Match(text.Trim(), @"^encore\s*:\s*(.*)$", RegexOptions.IgnoreCase);
             isEncore = match.Success;
-            return match.Success ? match.Groups[1].Value : text;
+            if (match.Success)
+            {
+                return match.Groups[1].Value;
+            }
+
+            var label = Regex.Match(text.Trim(), @"^(guitar\s+duel|duel|boss\s+battle|boss|battle)\s*:\s*(.*)$", RegexOptions.IgnoreCase);
+            return label.Success ? label.Groups[2].Value : text;
         }
 
         /// <summary>
@@ -218,11 +224,42 @@ namespace YARG.Career
         /// "Song - Artist" (the last dash splits them, since song names can contain one).
         /// Hyphens, en dashes and em dashes all work. Leading "1." numbers and quotes are removed.
         /// </summary>
-        private static CareerSongRef? ParseSongLine(string line)
+        private static List<CareerSongRef> ParseSongs(string line)
         {
+            var songs = new List<CareerSongRef>();
+            var single = ParseSongLine(line, out string namePart, out string artist);
+            if (single is null)
+            {
+                return songs;
+            }
+
+            // Several quoted songs by one artist: "A," "B," and "C" - Artist
+            var quoted = Regex.Matches(namePart, @"[“""]([^”""]+)[”""]");
+            if (quoted.Count > 1)
+            {
+                foreach (Match match in quoted)
+                {
+                    string name = CleanCell(match.Groups[1].Value).TrimEnd(',').Trim();
+                    if (name.Length > 0)
+                    {
+                        songs.Add(new CareerSongRef { Name = name, Artist = artist });
+                    }
+                }
+
+                return songs;
+            }
+
+            songs.Add(single);
+            return songs;
+        }
+
+        private static CareerSongRef? ParseSongLine(string line, out string namePart, out string artistPart)
+        {
+            namePart = artistPart = string.Empty;
             int split = -1;
             int dashLength = 3;
-            foreach (var dash in new[] { " - ", " – ", " — ", "—", "–" })
+            // Dashes need spaces around them, so "3–6" or "Jay-Z" don't split
+            foreach (var dash in new[] { " - ", " – ", " — " })
             {
                 int index = line.LastIndexOf(dash, StringComparison.Ordinal);
                 if (index > split)
@@ -237,8 +274,9 @@ namespace YARG.Career
                 return null;
             }
 
-            string name = CleanCell(Regex.Replace(line.Substring(0, split), @"^\s*\d+\s*[\.\)]\s*", string.Empty));
-            string artist = CleanCell(line.Substring(split + dashLength));
+            namePart = Regex.Replace(line.Substring(0, split), @"^\s*\d+\s*[\.\)]\s*", string.Empty);
+            string name = CleanCell(namePart);
+            string artist = artistPart = CleanCell(line.Substring(split + dashLength));
             return name.Length > 0 && artist.Length > 0 ? new CareerSongRef { Name = name, Artist = artist } : null;
         }
 

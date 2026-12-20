@@ -643,6 +643,26 @@ namespace CareerTests
         }
 
         [Test]
+        public void ReadsSeveralSongsByOneArtistAndDuels()
+        {
+            string text = string.Join("\n",
+                "* Venue One (Place): “Song A” — Band A; encore: “Song B” — Band B; guitar duel: “Duel” — Boss.",
+                "* Venue Two (Place): “X,” “Y,” and “Z” — Band C.",
+                "gigs contain 3–6 songs, and some have an encore");
+
+            var career = CareerTextImporter.Parse("Guitar Hero World Tour", text);
+            Assert.Multiple(() =>
+            {
+                Assert.That(career.EnginePreset, Is.EqualTo("GHWT"));
+                Assert.That(career.Tiers, Has.Count.EqualTo(2));
+                Assert.That(career.Tiers[0].Songs.Select(s => s.Name), Is.EqualTo(new[] { "Song A", "Duel" }));
+                Assert.That(career.Tiers[0].Encore!.Name, Is.EqualTo("Song B"));
+                Assert.That(career.Tiers[1].Songs.Select(s => s.Name), Is.EqualTo(new[] { "X", "Y", "Z" }));
+                Assert.That(career.Tiers[1].Songs.Select(s => s.Artist).Distinct(), Is.EqualTo(new[] { "Band C" }));
+            });
+        }
+
+        [Test]
         public void ReadsCareerTableThenBonusTable()
         {
             string text = string.Join("\n",

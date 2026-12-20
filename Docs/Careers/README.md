@@ -61,7 +61,7 @@ A whole tier on one line works too, with songs split by `;`:
 Opening Licks: "Song" — Artist; "Song" — Artist; encore: "Song" — Artist.
 ```
 
-Hyphens, en dashes and em dashes all work between song and artist, and quotes around song names are removed. A heading with "bonus" in it (like "Bonus tracks:") puts the songs under it in the store.
+Several songs by one artist can share a line (`"A," "B," and "C" — Artist`). A `guitar duel:` or `boss battle:` song is added after the tier's other songs. Hyphens, en dashes and em dashes all work between song and artist, and quotes around song names are removed. A heading with "bonus" in it (like "Bonus tracks:") puts the songs under it in the store.
 
 Optional setting lines, for either layout: `preset:` (GH1, GH2, ..., RB4; otherwise guessed from the file name), `songsToBeat:`, `column:` and `unlock: stars`. Lines starting with `//` are ignored.
 
