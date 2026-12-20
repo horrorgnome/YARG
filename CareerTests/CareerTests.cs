@@ -641,6 +641,35 @@ namespace CareerTests
         }
 
         [Test]
+        public void ReadsOneLinePerTierProse()
+        {
+            string text = string.Join("\n",
+                "my game",
+                "",
+                "First Tier: “Song A” — Band A; “Rock ’n’ Roll” — Band B & the Bs; encore: “Song C” — Band C.",
+                "",
+                "Axe-Men: “Song D” — Band D; encore: “Comin’” — Band E.",
+                "",
+                "The 2 bonus tracks in the game are:",
+                "",
+                "    “Bonus One” — Band F",
+                "    “Bonus Two” — Band G");
+
+            var career = CareerTextImporter.Parse("Guitar Hero", text);
+            Assert.Multiple(() =>
+            {
+                Assert.That(career.EnginePreset, Is.EqualTo("GH1"));
+                Assert.That(career.Tiers.Select(t => t.Name), Is.EqualTo(new[] { "First Tier", "Axe-Men" }));
+                Assert.That(career.Tiers[0].Songs.Select(s => s.Name), Is.EqualTo(new[] { "Song A", "Rock ’n’ Roll" }));
+                Assert.That(career.Tiers[0].Songs[1].Artist, Is.EqualTo("Band B & the Bs"));
+                Assert.That(career.Tiers[0].Encore!.Name, Is.EqualTo("Song C"));
+                Assert.That(career.Tiers[0].Encore!.Artist, Is.EqualTo("Band C"));
+                Assert.That(career.Tiers[1].Encore!.Artist, Is.EqualTo("Band E"));
+                Assert.That(career.Store!.Select(s => s.Name), Is.EqualTo(new[] { "Bonus One", "Bonus Two" }));
+            });
+        }
+
+        [Test]
         public void TableWithoutTierColumnExplainsTheProblem()
         {
             var e = Assert.Throws<System.FormatException>(() =>
