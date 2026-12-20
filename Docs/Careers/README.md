@@ -21,7 +21,7 @@ Start from [`example-career.json`](example-career.json). Every field:
 |---|---|
 | `name` | Name shown in the career list. |
 | `description` | Optional help text. |
-| `enginePreset` | Optional. The engine preset guitar and bass use while playing this career, such as `"GH2"`. |
+| `enginePreset` | Optional. The engine preset guitar and bass use while playing this career: `"GH1"`, `"GH2"` or `"GH3"` for Guitar Hero careers, or `"Default"` for Rock Band careers (YARG's default rules follow Rock Band). Leave it out to use each player's own engine. |
 | `unlockStyle` | `"tiers"` (Guitar Hero style: finish a tier to open the next) or `"stars"` (Rock Band style: tiers open once you've earned enough stars). |
 | `minimumStarsToBeat` | Stars a song needs to count as beaten. `0` means just finishing it. |
 | `tiers` | The list of tiers, in order. |

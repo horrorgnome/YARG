@@ -169,3 +169,28 @@ namespace CareerTests
         }
     }
 }
+namespace CareerTests
+{
+    public class ClassicPresetTests
+    {
+        [NUnit.Framework.Test]
+        public void ClassicPresetsHaveExpectedRules()
+        {
+            var gh1 = YARG.Settings.Customization.ClassicEnginePresets.GuitarHero1.FiveFretGuitar;
+            var gh3 = YARG.Settings.Customization.ClassicEnginePresets.GuitarHero3.FiveFretGuitar;
+            var gh2 = YARG.Core.Game.EnginePreset.GuitarHero2.FiveFretGuitar;
+            NUnit.Framework.Assert.Multiple(() =>
+            {
+                NUnit.Framework.Assert.That(gh1.StarMultiplierThresholds![4], NUnit.Framework.Is.EqualTo(3.0f));
+                NUnit.Framework.Assert.That(gh3.StarMultiplierThresholds![4], NUnit.Framework.Is.EqualTo(2.8f));
+                NUnit.Framework.Assert.That(gh1.BassMaxMultiplier, NUnit.Framework.Is.EqualTo(4));
+                NUnit.Framework.Assert.That(gh3.NoStarPowerOverlap, NUnit.Framework.Is.True);
+                NUnit.Framework.Assert.That(gh3.HitWindow.MaxWindow, NUnit.Framework.Is.EqualTo(0.2));
+                // Changing GH1 must not change GH2's thresholds
+                NUnit.Framework.Assert.That(gh2.StarMultiplierThresholds![4], NUnit.Framework.Is.EqualTo(2.8f));
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.AllDefaults.Count,
+                    NUnit.Framework.Is.EqualTo(YARG.Core.Game.EnginePreset.Defaults.Count + 2));
+            });
+        }
+    }
+}

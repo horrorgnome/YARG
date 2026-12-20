@@ -9,6 +9,6 @@ namespace YARG.Settings.Customization
 
         public override string PresetTypeStringName => "EnginePreset";
 
-        public override IReadOnlyList<EnginePreset> DefaultPresets => EnginePreset.Defaults;
+        public override IReadOnlyList<EnginePreset> DefaultPresets => ClassicEnginePresets.AllDefaults;
     }
 }

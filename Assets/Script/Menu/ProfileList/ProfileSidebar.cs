@@ -196,10 +196,13 @@ namespace YARG.Menu.ProfileList
                 RemoveDropdownOption(_engineDropdown, _enginePresetsByIndex, EnginePreset.SoloTaps.Id);
             }
 
-            // GH2 only changes FiveFretGuitar
+            // The classic Guitar Hero presets (GH1, GH2, GH3) only change FiveFretGuitar
             if (profile.GameMode is not GameMode.FiveFretGuitar)
             {
-                RemoveDropdownOption(_engineDropdown, _enginePresetsByIndex, EnginePreset.GuitarHero2.Id);
+                foreach (var preset in ClassicEnginePresets.GuitarOnly)
+                {
+                    RemoveDropdownOption(_engineDropdown, _enginePresetsByIndex, preset.Id);
+                }
             }
 
             // Casual only changes FiveFretGuitar and Vocals
