@@ -666,7 +666,7 @@ namespace YARG.Gameplay
                     Instrument = profile.CurrentInstrument,
                     Difficulty = profile.CurrentDifficulty,
 
-                    EnginePresetId = profile.GameMode == GameMode.FiveFretGuitar
+                    EnginePresetId = profile.GameMode == YARG.Core.GameMode.FiveFretGuitar
                         ? CareerManager.GetEnginePresetOverride()?.Id ?? profile.EnginePreset
                         : profile.EnginePreset,
 
