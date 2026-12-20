@@ -203,7 +203,7 @@ A song counts towards the career when you finish it from the career screen, at n
 |---|---|---|
 | GH1 | Guitar, bass | 4x max on both, ±100 ms hit window, star power can't be earned while active, stars at 1.0x / 2.0x / 3.0x the 1x score |
 | GH2, GH3 | Guitar, bass | Same as GH1 but 5 stars at 2.8x |
-| GHWT | Guitar, bass, drums, vocals | GH3 rules on every instrument, but star power can be earned while active |
-| RB1 to RB4 | Guitar, bass, drums, vocals (RB3/RB4 also keys) | 6x bass, overdrive can be earned while active, Rock Band 3's star cutoffs per instrument (bass and gold stars differ) |
+| GHWT | Guitar, bass, drums, vocals | GH3 rules on every instrument, but star power can be earned while active. Drums have no fills: hit two cymbals at the same time to activate star power |
+| RB1 to RB4 | Guitar, bass, drums, vocals (RB3/RB4 also keys) | 6x bass, overdrive can be earned while active, drum fills activate overdrive, Rock Band 3's star cutoffs per instrument (bass and gold stars differ). RB1 and RB2 had no cymbals, so a Pro Drums profile plays their songs as plain 4-lane drums (cymbals count as pads); RB3 and RB4 keep Pro Drums |
 
 Some numbers are best guesses: GH1, GH3 and GHWT hit windows and GHWT star cutoffs are assumed to match GH2/GH3, and RB1, RB2 and RB4 are assumed to use RB3's cutoffs.

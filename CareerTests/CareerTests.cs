@@ -180,6 +180,20 @@ namespace CareerTests
     public class ClassicPresetTests
     {
         [NUnit.Framework.Test]
+        public void DrumRulesFollowEachGame()
+        {
+            NUnit.Framework.Assert.Multiple(() =>
+            {
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.GuitarHeroWorldTour.Drums.CymbalActivation, NUnit.Framework.Is.True);
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.RockBand1.Drums.NoProCymbals, NUnit.Framework.Is.True);
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.RockBand2.Drums.NoProCymbals, NUnit.Framework.Is.True);
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.RockBand3.Drums.NoProCymbals, NUnit.Framework.Is.False);
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.RockBand4.Drums.NoProCymbals, NUnit.Framework.Is.False);
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.RockBand3.Drums.CymbalActivation, NUnit.Framework.Is.False);
+            });
+        }
+
+        [NUnit.Framework.Test]
         public void ClassicPresetsHaveExpectedRules()
         {
             var gh1 = YARG.Settings.Customization.ClassicEnginePresets.GuitarHero1.FiveFretGuitar;

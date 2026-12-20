@@ -137,6 +137,7 @@ namespace YARG.Settings.Customization
             var drums = preset.Drums;
             drums.NoStarPowerOverlap = false;
             drums.EnableLanes = false; // no drum roll lanes
+            drums.CymbalActivation = true; // no drum fills: hit two cymbals together for star power
             drums.MaxMultiplier = EnginePreset.DEFAULT_MAX_MULTIPLIER;
             drums.StarThresholdBasis = StarThresholdBasis.UnmultipliedScore;
             drums.StarMultiplierThresholds = (float[]) GH_STARS.Clone();
@@ -172,6 +173,8 @@ namespace YARG.Settings.Customization
             var drums = preset.Drums;
             drums.StarThresholdBasis = StarThresholdBasis.UnmultipliedScore;
             drums.StarMultiplierThresholds = (float[]) RB_DRUMS_STARS.Clone();
+            // Pro Drums (cymbals) arrived in Rock Band 3
+            drums.NoProCymbals = name is "RB1" or "RB2";
             drums.SoloBonusStarMultiplierThresholds = NoSoloStars;
 
             var vocals = preset.Vocals;
