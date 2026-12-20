@@ -15,27 +15,18 @@ Progress is saved in `careers\progress\progress.json`. Each career keeps separat
 
 ## Making careers from your song folders
 
-If your songs are sorted into a folder per game, with a folder per tier inside it, YARG can write the career files for you:
+YARG can write career files for you from your song folders. Open **Career** and pick **Make careers from song folders**. It understands two layouts:
 
-```
-Songs\
-  Guitar Hero II\
-    1. Opening Licks\
-      Song folder\
-      Song folder\
-    2. Amp Warmers\
-      ...
-```
+- **A folder of numbered tier folders** (`Guitar Hero II\1. Opening Licks\Song`): one career, one tier per folder, in number order.
+- **A folder of songs** (`Rock Band 2\Song`): one career. Tiers come from each song's `sub_playlist` in song.ini, if the songs have one. If not, every song goes in one tier called "All songs", and you split them into tiers yourself.
 
-Open **Career** and pick **Make careers from song folders**. You get one career per game folder:
+Other details:
 
-- Tiers follow the tier folders' order (`2.` comes before `10.`), and the leading number is taken off the name.
 - Songs in a tier follow their `playlist_track` from song.ini if they have one, otherwise their folder names.
-- The engine preset is guessed from the songs' `source` (like `gh2`) or the folder name (like "Guitar Hero II"). If it can't tell, it's left out.
+- The engine preset is guessed from the songs' `source` (like `gh2`) or the folder names (like "Guitar Hero II"). If it can't tell, it's left out.
 - For GH2 and GH3, the last song in each tier becomes the encore, with no encores on Easy, like those games.
-- A career with the same name as one you already have is skipped, so your edits are never overwritten.
-
-Then open the file and adjust anything that isn't right, such as `songsToBeat`.
+- Folders with "tutorial" in the name are skipped.
+- A career with the same name as one you already have is skipped, so your edits are never overwritten. To make one again, delete its file from the careers folder first.
 
 ## File format
 

@@ -240,6 +240,7 @@ namespace YARG.Career
                 Artist = s.Artist.Original,
                 Source = s.Source.Original,
                 PlaylistTrack = s.PlaylistTrack,
+                SubPlaylist = ReadSubPlaylist(s.ActualLocation),
             });
 
             var written = new List<string>();
@@ -265,6 +266,37 @@ namespace YARG.Career
 
             ReloadCareers();
             return written;
+        }
+
+        /// <summary>
+        /// Reads "sub_playlist" from a song folder's song.ini. YARG doesn't keep this value,
+        /// but many song packs use it for the tier name. Returns "" if there isn't one.
+        /// </summary>
+        private static string ReadSubPlaylist(string songFolder)
+        {
+            try
+            {
+                string ini = Path.Combine(songFolder, "song.ini");
+                if (!Directory.Exists(songFolder) || !File.Exists(ini))
+                {
+                    return string.Empty;
+                }
+
+                foreach (var line in File.ReadLines(ini))
+                {
+                    int equals = line.IndexOf('=');
+                    if (equals > 0 && line.Substring(0, equals).Trim().Equals("sub_playlist", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return line.Substring(equals + 1).Trim();
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, $"Failed to read song.ini in {songFolder}");
+            }
+
+            return string.Empty;
         }
 
         /// <summary>

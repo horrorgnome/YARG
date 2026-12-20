@@ -467,8 +467,8 @@ namespace CareerTests
     {
         private static string P(params string[] parts) => Path.Combine(parts);
 
-        private static GeneratorSong Song(string location, string name, string source = "", int track = 0) =>
-            new() { Location = location, Name = name, Artist = "Artist " + name, Source = source, PlaylistTrack = track };
+        private static GeneratorSong Song(string location, string name, string source = "", int track = 0, string tier = "") =>
+            new() { Location = location, Name = name, Artist = "Artist " + name, Source = source, PlaylistTrack = track, SubPlaylist = tier };
 
         [Test]
         public void BuildsCareerFromGameAndTierFolders()
@@ -526,6 +526,42 @@ namespace CareerTests
             var career = CareerGenerator.Generate(new[] { "songs" }, songs)[0];
             Assert.That(career.Tiers[0].Songs.ConvertAll(s => s.Name), Is.EqualTo(new[] { "Second by name", "First by name" }));
             Assert.That(career.EnginePreset, Is.Null);
+        }
+
+        [Test]
+        public void LooseSongFoldersBecomeTheirOwnCareers()
+        {
+            // Songs\Rock Band 2\Song and Songs\Guitar Hero II\Guitar Hero II\Song (+ Tutorials)
+            string root = P("songs");
+            var songs = new List<GeneratorSong>
+            {
+                Song(P(root, "Rock Band 2", "Band B - Two"), "Two"),
+                Song(P(root, "Rock Band 2", "Band A - One"), "One"),
+                Song(P(root, "Guitar Hero II", "Guitar Hero II", "s1"), "Shout", tier: "1. Opening Licks", track: 2),
+                Song(P(root, "Guitar Hero II", "Guitar Hero II", "s2"), "Mother", tier: "1. Opening Licks", track: 1),
+                Song(P(root, "Guitar Hero II", "Guitar Hero II", "s3"), "Encore1", tier: "1. Opening Licks", track: 3),
+                Song(P(root, "Guitar Hero II", "Guitar Hero II", "s4"), "Later", tier: "2. Amp Warmers", track: 4),
+                Song(P(root, "Guitar Hero II", "Guitar Hero II", "s5"), "Later2", tier: "2. Amp Warmers", track: 5),
+                Song(P(root, "Guitar Hero II", "Guitar Hero II Tutorials", "t"), "Tutorial"),
+            };
+
+            var careers = CareerGenerator.Generate(new[] { root }, songs);
+            Assert.That(careers.ConvertAll(c => c.Name), Is.EqualTo(new[] { "Guitar Hero II", "Rock Band 2" }));
+
+            var gh2 = careers[0];
+            var rb2 = careers[1];
+            Assert.Multiple(() =>
+            {
+                Assert.That(gh2.EnginePreset, Is.EqualTo("GH2"));
+                Assert.That(gh2.Tiers.ConvertAll(t => t.Name), Is.EqualTo(new[] { "Opening Licks", "Amp Warmers" }));
+                Assert.That(gh2.Tiers[0].Songs.ConvertAll(s => s.Name), Is.EqualTo(new[] { "Mother", "Shout" }));
+                Assert.That(gh2.Tiers[0].Encore!.Name, Is.EqualTo("Encore1"));
+
+                Assert.That(rb2.EnginePreset, Is.EqualTo("RB2"));
+                Assert.That(rb2.Tiers, Has.Count.EqualTo(1));
+                Assert.That(rb2.Tiers[0].Songs.ConvertAll(s => s.Name), Is.EqualTo(new[] { "One", "Two" }));
+                Assert.That(rb2.Tiers[0].Encore, Is.Null);
+            });
         }
 
         [TestCase("Guitar Hero", "", ExpectedResult = "GH1")]

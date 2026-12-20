@@ -24,12 +24,15 @@ namespace YARG.Career
         public string Source = string.Empty;
         /// <summary>The song's "playlist_track" metadata, or 0 if it has none.</summary>
         public int PlaylistTrack;
+        /// <summary>The song's "sub_playlist" from song.ini (often the tier name), or empty.</summary>
+        public string SubPlaylist = string.Empty;
     }
 
     /// <summary>
-    /// Builds career files from how the player's songs are laid out in folders:
-    /// <c>Game folder\Tier folder\Song folder</c>. Each game folder becomes a career,
-    /// each tier folder becomes a tier, in folder-name order.
+    /// Builds career files from how the player's songs are laid out in folders.
+    /// A folder of numbered tier folders (<c>Game\1. Tier\Song</c>) becomes a career with those tiers.
+    /// Any other folder of songs (<c>Game\Song</c>) becomes a career, with tiers from the songs'
+    /// <c>sub_playlist</c> if they have one, or else one tier holding every song.
     /// </summary>
     public static class CareerGenerator
     {
@@ -44,66 +47,111 @@ namespace YARG.Career
                 .Select(NormalizeDirectory)
                 .ToList();
 
-            // game folder -> tier folder -> songs
-            var games = new Dictionary<string, Dictionary<string, List<(GeneratorSong Song, string Folder)>>>(StringComparer.OrdinalIgnoreCase);
+            // Folders that directly hold songs ("song groups"), each with its songs
+            var groups = new Dictionary<string, List<(GeneratorSong Song, string Folder)>>(StringComparer.OrdinalIgnoreCase);
             foreach (var song in songs)
             {
                 string location = NormalizeDirectory(song.Location);
-                string? tierDir = Path.GetDirectoryName(location);
-                string? gameDir = tierDir is null ? null : Path.GetDirectoryName(tierDir);
-                if (tierDir is null || gameDir is null)
+                string? groupDir = Path.GetDirectoryName(location);
+                if (groupDir is null || !roots.Any(root => IsInside(groupDir, root)))
                 {
                     continue;
                 }
 
-                // The game folder must be inside (or be) one of the song folders,
-                // so that a song folder itself never becomes a "tier".
-                if (!roots.Any(root => IsInside(gameDir, root)))
+                // Songs sitting loose in a song folder itself don't belong to any game
+                if (roots.Any(root => groupDir.Equals(root, StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
                 }
 
-                if (!games.TryGetValue(gameDir, out var tiers))
+                if (!groups.TryGetValue(groupDir, out var groupSongs))
                 {
-                    games[gameDir] = tiers = new Dictionary<string, List<(GeneratorSong, string)>>(StringComparer.OrdinalIgnoreCase);
+                    groups[groupDir] = groupSongs = new List<(GeneratorSong, string)>();
                 }
 
-                if (!tiers.TryGetValue(tierDir, out var tierSongs))
-                {
-                    tiers[tierDir] = tierSongs = new List<(GeneratorSong, string)>();
-                }
+                groupSongs.Add((song, Path.GetFileName(location)));
+            }
 
-                tierSongs.Add((song, Path.GetFileName(location)));
+            // A folder whose song groups are mostly numbered ("1. Opening Licks") is a game
+            // with a folder per tier. Any other song group is a game of its own.
+            var careerFolders = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var byParent in groups.Keys.GroupBy(g => Path.GetDirectoryName(g) ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+            {
+                var children = byParent.ToList();
+                bool parentIsGame = children.Count >= 2 &&
+                    !roots.Any(root => byParent.Key.Equals(root, StringComparison.OrdinalIgnoreCase)) &&
+                    children.Count(c => LooksLikeTier(Path.GetFileName(c))) * 2 > children.Count;
+
+                if (parentIsGame)
+                {
+                    careerFolders[byParent.Key] = children;
+                }
+                else
+                {
+                    foreach (var child in children)
+                    {
+                        careerFolders[child] = new List<string> { child };
+                    }
+                }
             }
 
             var careers = new List<CareerDefinition>();
-            foreach (var (gameDir, tiers) in games.OrderBy(g => g.Key, NaturalComparer.Instance))
+            foreach (var (gameDir, tierDirs) in careerFolders.OrderBy(c => c.Key, NaturalComparer.Instance))
             {
-                // A single loose folder of songs isn't a career
-                if (tiers.Count < 2)
+                string gameName = Path.GetFileName(gameDir);
+                if (gameName.IndexOf("tutorial", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     continue;
                 }
 
-                string gameName = Path.GetFileName(gameDir);
-                var allSongs = tiers.Values.SelectMany(t => t).Select(t => t.Song).ToList();
-                string? preset = GuessEnginePreset(gameName, allSongs);
+                var gameSongs = tierDirs.SelectMany(t => groups[t]).ToList();
+                string? parentName = Path.GetFileName(Path.GetDirectoryName(gameDir) ?? string.Empty);
+                string? preset = GuessEnginePreset(gameName, gameSongs.Select(s => s.Song)) ??
+                    GuessEnginePreset(parentName ?? string.Empty, Array.Empty<GeneratorSong>());
                 bool rockBand = preset is not null && preset.StartsWith("RB", StringComparison.OrdinalIgnoreCase);
                 // GH2 and GH3 finish each tier with an encore, which is the last song in the tier
                 bool lastSongIsEncore = preset is "GH2" or "GH3";
+
+                // Tiers: one per tier folder, or else from the songs' "sub_playlist", or else one big tier
+                var tiers = new List<(string Name, List<(GeneratorSong Song, string Folder)> Songs)>();
+                if (tierDirs.Count > 1)
+                {
+                    foreach (var tierDir in tierDirs.OrderBy(t => Path.GetFileName(t), NaturalComparer.Instance))
+                    {
+                        tiers.Add((CleanTierName(Path.GetFileName(tierDir)), groups[tierDir]));
+                    }
+                }
+                else if (gameSongs.Any(s => !string.IsNullOrWhiteSpace(s.Song.SubPlaylist)))
+                {
+                    foreach (var byTier in gameSongs
+                        .GroupBy(s => string.IsNullOrWhiteSpace(s.Song.SubPlaylist) ? "Other songs" : s.Song.SubPlaylist.Trim(),
+                            StringComparer.OrdinalIgnoreCase)
+                        .OrderBy(g => g.Key == "Other songs" ? 1 : 0)
+                        .ThenBy(g => g.Min(s => s.Song.PlaylistTrack > 0 ? s.Song.PlaylistTrack : int.MaxValue))
+                        .ThenBy(g => g.Key, NaturalComparer.Instance))
+                    {
+                        tiers.Add((CleanTierName(byTier.Key), byTier.ToList()));
+                    }
+                }
+                else
+                {
+                    tiers.Add(("All songs", gameSongs));
+                }
 
                 var career = new CareerDefinition
                 {
                     Id = gameName,
                     Name = gameName,
-                    Description = $"Made from the folders in {gameDir}. Edit this file to change anything.",
+                    Description = tiers.Count == 1
+                        ? $"Made from {gameDir}. The songs had no tier info, so they're all in one tier: split them into tiers in this file."
+                        : $"Made from {gameDir}. Edit this file to change anything.",
                     EnginePreset = preset,
                     UnlockStyle = CareerUnlockStyle.Tiers,
                     NoEncoresOn = lastSongIsEncore ? new List<YARG.Core.Difficulty> { YARG.Core.Difficulty.Easy } : null,
                     FansPerStar = rockBand ? DifficultyValue.Of(100) : null,
                 };
 
-                foreach (var (tierDir, tierSongs) in tiers.OrderBy(t => Path.GetFileName(t.Key), NaturalComparer.Instance))
+                foreach (var (tierName, tierSongs) in tiers)
                 {
                     var ordered = tierSongs
                         .OrderBy(s => s.Song.PlaylistTrack > 0 ? s.Song.PlaylistTrack : int.MaxValue)
@@ -111,13 +159,10 @@ namespace YARG.Career
                         .Select(s => new CareerSongRef { Name = s.Song.Name, Artist = s.Song.Artist })
                         .ToList();
 
-                    var tier = new CareerTier
-                    {
-                        Name = CleanTierName(Path.GetFileName(tierDir)),
-                        Songs = ordered,
-                    };
+                    var tier = new CareerTier { Name = tierName, Songs = ordered };
 
-                    if (lastSongIsEncore && ordered.Count >= 2)
+                    // Only real tiers get an encore, not one big list of every song
+                    if (lastSongIsEncore && tiers.Count > 1 && ordered.Count >= 2)
                     {
                         tier.Encore = ordered[^1];
                         ordered.RemoveAt(ordered.Count - 1);
@@ -131,6 +176,12 @@ namespace YARG.Career
 
             return careers;
         }
+
+        /// <summary>
+        /// Folder names like "1. Opening Licks", "03 - Amp Warmers" or "Tier 2".
+        /// </summary>
+        public static bool LooksLikeTier(string folderName) =>
+            Regex.IsMatch(folderName, @"^\s*(\d+|tier\b)", RegexOptions.IgnoreCase);
 
         /// <summary>
         /// Picks a per-game engine preset from the songs' "source" metadata, or the folder name.
