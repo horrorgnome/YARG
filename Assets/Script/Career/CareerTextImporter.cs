@@ -519,8 +519,24 @@ namespace YARG.Career
             var byTier = new Dictionary<string, CareerTier>(StringComparer.OrdinalIgnoreCase);
             var firstSeen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+            // Text between tables, such as "The Bonus Setlist", puts the next table in the store
+            bool inBonusSection = false;
+
             foreach (var line in lines)
             {
+                if (!line.Contains('\t'))
+                {
+                    if (line.IndexOf("bonus", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        inBonusSection = true;
+                    }
+                    else if (line.Trim().Length <= 60)
+                    {
+                        // Another short heading starts a section that isn't bonus songs
+                        inBonusSection = false;
+                    }
+                }
+
                 if (TryReadHeader(line, out int title, out int artist, out int tier))
                 {
                     (titleCol, artistCol, tierCol) = (title, artist, tier);
@@ -540,7 +556,8 @@ namespace YARG.Career
                     continue;
                 }
 
-                string name = CleanCell(cells[titleCol]);
+                // Wikis mark covers as "Song (Cover)"; the song files don't
+                string name = Regex.Replace(CleanCell(cells[titleCol]), @"\s*\(cover\)\s*$", string.Empty, RegexOptions.IgnoreCase);
                 string artistName = CleanCell(cells[artistCol]);
                 if (name.Length == 0 || artistName.Length == 0)
                 {
@@ -548,7 +565,7 @@ namespace YARG.Career
                 }
 
                 string tierName = tierCol >= 0 && tierCol < cells.Length ? CleanCell(cells[tierCol]) : string.Empty;
-                if (tierName.Length == 0 || tierName.All(c => c is '-' or '—' or '–' or ' '))
+                if (inBonusSection || tierName.Length == 0 || tierName.All(c => c is '-' or '—' or '–' or ' '))
                 {
                     tierName = BONUS;
                 }
@@ -574,7 +591,7 @@ namespace YARG.Career
 
             var ordered = byTier
                 .OrderBy(t => t.Key == BONUS ? 1 : 0)
-                .ThenBy(t => LeadingNumber.Match(t.Key) is { Success: true } m ? int.Parse(m.Groups[1].Value) : int.MaxValue)
+                .ThenBy(t => TierNumber(t.Key))
                 .ThenBy(t => firstSeen[t.Key])
                 .Select(t => t.Value)
                 .ToList();
@@ -585,6 +602,21 @@ namespace YARG.Career
             }
 
             return ordered;
+        }
+
+        /// <summary>
+        /// The number that orders a tier: the one at the start ("5. Return of the Shred"),
+        /// otherwise the first one in its name ("Tier 5").
+        /// </summary>
+        private static int TierNumber(string name)
+        {
+            var match = LeadingNumber.Match(name);
+            if (!match.Success)
+            {
+                match = Regex.Match(name, @"\b(\d+)\b");
+            }
+
+            return match.Success && int.TryParse(match.Groups[1].Value, out int number) ? number : int.MaxValue;
         }
 
         /// <summary>

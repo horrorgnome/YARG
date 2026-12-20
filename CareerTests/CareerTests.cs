@@ -893,6 +893,29 @@ namespace CareerTests
         }
 
         [Test]
+        public void RockBandWikiTableWithBonusSectionAndInstrumentTiers()
+        {
+            string text = string.Join("\n",
+                "preset: RB1",
+                "column: Drums",
+                "Song title\tArtist\tBand\tGuitar\tDrums",
+                "Late Song (Cover) \tBand A \tTier 1 \tTier 1 \tTier 2 ",
+                "Early Song \tBand B \tTier 2 \tTier 2 \tTier 1 ",
+                "The Bonus Setlist",
+                "These are the bonus songs.",
+                "Song title\tArtist\tBand\tGuitar\tDrums",
+                "Extra \tBand X \tTier 2 \tTier 3 \tTier 1 ");
+            var career = CareerTextImporter.Parse("Rock Band 1 (Drums)", text);
+            Assert.Multiple(() =>
+            {
+                Assert.That(career.Tiers.Select(t => t.Name), Is.EqualTo(new[] { "Tier 1", "Tier 2" }));
+                Assert.That(career.Tiers[0].Songs.Single().Name, Is.EqualTo("Early Song"));
+                Assert.That(career.Tiers[1].Songs.Single().Name, Is.EqualTo("Late Song"));
+                Assert.That(career.Store!.Single().Name, Is.EqualTo("Extra"));
+            });
+        }
+
+        [Test]
         public void StarRatingCashTierBonusAndListedPrices()
         {
             string text = string.Join("\n",
