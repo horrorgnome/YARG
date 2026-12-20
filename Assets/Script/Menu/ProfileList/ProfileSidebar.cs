@@ -196,6 +196,15 @@ namespace YARG.Menu.ProfileList
                 RemoveDropdownOption(_engineDropdown, _enginePresetsByIndex, EnginePreset.SoloTaps.Id);
             }
 
+            // Per-game presets (GH1, GH2, RB3...) only show for instruments that game had
+            foreach (var preset in ClassicEnginePresets.PerGame)
+            {
+                if (!ClassicEnginePresets.SupportsMode(preset, profile.GameMode))
+                {
+                    RemoveDropdownOption(_engineDropdown, _enginePresetsByIndex, preset.Id);
+                }
+            }
+
             // Casual only changes FiveFretGuitar and Vocals
             if (profile.GameMode is not (GameMode.FiveFretGuitar or GameMode.Vocals))
             {

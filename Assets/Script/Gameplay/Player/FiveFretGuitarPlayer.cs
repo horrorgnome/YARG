@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using YARG.Career;
 using YARG.Core;
 using YARG.Core.Audio;
 using YARG.Core.Chart;
@@ -178,7 +179,9 @@ namespace YARG.Gameplay.Player
             if (!Player.IsReplay)
             {
                 // Create the engine params from the engine preset
-                EngineParams = Player.EnginePreset.FiveFretGuitar.Create(StarMultiplierThresholds, SoloBonusStarMultiplierThresholds, isBass);
+                // A career can ask for a specific engine preset, such as GH2
+                var enginePreset = CareerManager.GetEnginePresetOverride(GameMode.FiveFretGuitar) ?? Player.EnginePreset;
+                EngineParams = enginePreset.FiveFretGuitar.Create(StarMultiplierThresholds, SoloBonusStarMultiplierThresholds, isBass);
                 //EngineParams = EnginePreset.Precision.FiveFretGuitar.Create(StarMultiplierThresholds, isBass);
             }
             else
@@ -229,7 +232,7 @@ namespace YARG.Gameplay.Player
 
             MakeHighwayOrdering();
 
-            IndicatorStripes.Initialize(Player.EnginePreset.FiveFretGuitar);
+            IndicatorStripes.Initialize((CareerManager.GetEnginePresetOverride(GameMode.FiveFretGuitar) ?? Player.EnginePreset).FiveFretGuitar);
 
 
             _fretArray.Initialize(

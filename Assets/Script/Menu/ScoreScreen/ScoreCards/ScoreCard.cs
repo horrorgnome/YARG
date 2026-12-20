@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
@@ -13,6 +14,7 @@ using YARG.Localization;
 using YARG.Menu.MusicLibrary;
 using YARG.Player;
 using YARG.Settings;
+using YARG.Settings.Customization;
 
 namespace YARG.Menu.ScoreScreen
 {
@@ -212,6 +214,12 @@ namespace YARG.Menu.ScoreScreen
 
             // Set engine preset tag
             var enginePresetId = Player.EnginePreset.Id;
+            if (Player.Profile.GameMode == YARG.Core.GameMode.FiveFretGuitar &&
+                YARG.Career.CareerManager.GetEnginePresetOverride() is { } careerPreset)
+            {
+                // Careers can play guitar and bass with their own engine preset
+                enginePresetId = careerPreset.Id;
+            }
             if (enginePresetId == EnginePreset.Default.Id)
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.DefaultEngine"),
@@ -231,6 +239,11 @@ namespace YARG.Menu.ScoreScreen
             {
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.SoloTapsEngine"),
                     ColoredPillElement.ColoredPillPreset.Default);
+            }
+            else if (ClassicEnginePresets.PerGame.FirstOrDefault(p => p.Id == enginePresetId) is { } classic)
+            {
+                // Per-game presets (GH1, RB3...) show their own name
+                _enginePresetTag.SetValues($"{classic.Name} Engine", ColoredPillElement.ColoredPillPreset.Default);
             }
             else
             {

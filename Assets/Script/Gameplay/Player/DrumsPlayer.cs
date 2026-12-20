@@ -2,12 +2,14 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using YARG.Career;
 using YARG.Core;
 using YARG.Core.Audio;
 using YARG.Core.Chart;
 using YARG.Core.Engine;
 using YARG.Core.Engine.Drums;
 using YARG.Core.Engine.Drums.Engines;
+using YARG.Core.Game;
 using YARG.Core.Input;
 using YARG.Core.Logging;
 using YARG.Core.Replays;
@@ -35,9 +37,8 @@ namespace YARG.Gameplay.Player
         // indistinguishable from 1x kicks by pad number
         public const int DOUBLE_KICK_FRET_INDEX = int.MaxValue;
 
-        // Number of distinct frets in the fret array.
-        // Derivable, but predetermined by MakeHighwayOrdering() for performance reasons
-        public int LaneCount { get; private set; }
+        // LaneCount (inherited from TrackPlayer) is the number of distinct frets in the fret array.
+        // Derivable, but predetermined by MakeHighwayOrdering() for performance reasons.
 
         private bool _yellowCymbalHasLane = false;
         private bool _blueCymbalHasLane = false;
@@ -153,16 +154,51 @@ namespace YARG.Gameplay.Player
             base.Initialize(index, player, chart, trackView, mixer, currentHighScore);
         }
 
+        /// <summary>
+        /// The engine preset for this player: a career's game rules (such as GHWT or RB2) if a career
+        /// asks for one, otherwise the player's own preset.
+        /// </summary>
+        private EnginePreset DrumsEnginePreset =>
+            CareerManager.GetEnginePresetOverride(Player.Profile.GameMode) ?? Player.EnginePreset;
+
+        /// <summary>
+        /// The instrument actually played. Rock Band 1 and 2 had no cymbals, so their rules
+        /// play a Pro Drums profile as plain four-lane drums, with cymbals counting as pads.
+        /// </summary>
+        private Instrument DrumInstrument
+        {
+            get
+            {
+                var instrument = Player.Profile.CurrentInstrument;
+                if (instrument != Instrument.ProDrums)
+                {
+                    return instrument;
+                }
+
+                bool noCymbals = Player.IsReplay
+                    ? Player.EngineParameterOverride is DrumsEngineParameters { Mode: DrumsEngineParameters.DrumMode.NonProFourLane }
+                    : DrumsEnginePreset.Drums.NoProCymbals;
+                return noCymbals ? Instrument.FourLaneDrums : instrument;
+            }
+        }
+
         protected override InstrumentDifficulty<DrumNote> GetNotes(SongChart chart)
         {
-            var track = chart.GetDrumsTrack(Player.Profile.CurrentInstrument).Clone();
+            var track = chart.GetDrumsTrack(DrumInstrument).Clone();
             var instrumentDifficulty = track.GetDifficulty(Player.Profile.CurrentDifficulty);
+
+            // Guitar Hero World Tour had no drum fills: star power is activated by hitting two cymbals together
+            if (!Player.IsReplay && DrumsEnginePreset.Drums.CymbalActivation)
+            {
+                instrumentDifficulty.Phrases.RemoveAll(phrase => phrase.Type == PhraseType.DrumFill);
+            }
+
             return instrumentDifficulty;
         }
 
         protected override DrumsEngine CreateEngine()
         {
-            var mode = Player.Profile.CurrentInstrument switch
+            var mode = DrumInstrument switch
             {
                 Instrument.ProDrums      => DrumsEngineParameters.DrumMode.ProFourLane,
                 Instrument.FourLaneDrums => DrumsEngineParameters.DrumMode.NonProFourLane,
@@ -173,7 +209,8 @@ namespace YARG.Gameplay.Player
             if (!Player.IsReplay)
             {
                 // Create the engine params from the engine preset
-                EngineParams = Player.EnginePreset.Drums.Create(StarMultiplierThresholds, SoloBonusStarMultiplierThresholds, mode);
+                // A career can ask for a specific game's rules, such as GHWT or RB3
+                EngineParams = DrumsEnginePreset.Drums.Create(StarMultiplierThresholds, SoloBonusStarMultiplierThresholds, mode);
             }
             else
             {

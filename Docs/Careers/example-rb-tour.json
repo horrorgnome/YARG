@@ -1,0 +1,55 @@
+{
+    "name": "My RB-Style Tour",
+    "description": "Example Rock Band style tour with gigs. Replace the songs with your own.",
+    "enginePreset": "RB2",
+    "unlockStyle": "stars",
+    "fansPerStar": 100,
+    "cashPerStar": { "easy": 25, "default": 50 },
+    "tiers": [
+        {
+            "name": "First City",
+            "gigs": [
+                {
+                    "name": "Opening Night",
+                    "venue": "Small Club",
+                    "songs": [
+                        { "name": "Song Title One", "artist": "Artist One" },
+                        { "name": "Song Title Two", "artist": "Artist Two" }
+                    ]
+                },
+                {
+                    "name": "Mystery Show",
+                    "venue": "Small Club",
+                    "mystery": true,
+                    "starsToUnlock": 5,
+                    "songs": [
+                        { "name": "Song Title Three", "artist": "Artist Three" },
+                        { "name": "Song Title Four", "artist": "Artist Four" }
+                    ]
+                },
+                {
+                    "name": "Make Your Own Setlist",
+                    "venue": "Small Club",
+                    "choose": 3,
+                    "starsToUnlock": 10
+                }
+            ]
+        },
+        {
+            "name": "Second City",
+            "starsToUnlock": 20,
+            "fansToUnlock": 2000,
+            "gigs": [
+                {
+                    "name": "Headline Show",
+                    "venue": "Theater",
+                    "songs": [
+                        { "name": "Song Title Five", "artist": "Artist Five" },
+                        { "name": "Song Title Six", "artist": "Artist Six" },
+                        { "name": "Song Title Seven", "artist": "Artist Seven" }
+                    ]
+                }
+            ]
+        }
+    ]
+}

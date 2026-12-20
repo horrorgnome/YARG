@@ -1,4 +1,5 @@
-﻿using TMPro;
+﻿using System.Linq;
+using TMPro;
 using UnityEngine;
 using YARG.Core.Game;
 using YARG.Helpers.UI;
@@ -47,7 +48,7 @@ namespace YARG.Gameplay.Visuals
             {
                 color = _soloTapsPresetColor;
             }
-            else if (EnginePreset.Defaults.Contains(preset))
+            else if (YARG.Settings.Customization.ClassicEnginePresets.AllDefaults.Contains(preset))
             {
                 color = _defaultPresetColor;
             }

@@ -4,6 +4,7 @@ using System.Linq;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using YARG.Career;
 using YARG.Core.Audio;
 using YARG.Core.Chart;
 using YARG.Core.Engine;
@@ -647,6 +648,7 @@ namespace YARG.Gameplay
 
             // Get all of the individual player score entries
             var playerEntries = new List<PlayerScoreRecord>();
+            var careerStats = new Dictionary<Guid, CareerPlayStats>();
             var starScoreCutoffsList = new List<int[]>();
             foreach (var player in _players)
             {
@@ -665,7 +667,7 @@ namespace YARG.Gameplay
                     Instrument = profile.CurrentInstrument,
                     Difficulty = profile.CurrentDifficulty,
 
-                    EnginePresetId = profile.EnginePreset,
+                    EnginePresetId = CareerManager.GetEnginePresetOverride(profile.GameMode)?.Id ?? profile.EnginePreset,
 
                     Score = player.Score,
                     Stars = StarAmountHelper.GetStarsFromInt((int) player.Stars),
@@ -678,6 +680,17 @@ namespace YARG.Gameplay
                     Percent = player.BaseStats.Percent
                 });
 
+                // Extra stats for career road challenges
+                careerStats[profile.Id] = new CareerPlayStats
+                {
+                    Stars = (int) player.Stars,
+                    NotesHit = player.BaseStats.NotesHit,
+                    TotalNotes = player.BaseStats.TotalNotes,
+                    MaxCombo = player.BaseStats.MaxCombo,
+                    OverdriveActivations = player.BaseStats.StarPowerActivationCount,
+                    SecondsInOverdrive = player.BaseStats.TimeInStarPower,
+                };
+
                 starScoreCutoffsList.Add(player.BaseEngine.StarScoreThresholds);
             }
 
@@ -685,6 +698,16 @@ namespace YARG.Gameplay
             if (validScoreCount == 0)
             {
                 return;
+            }
+
+            // Count this song towards the active career, if there is one
+            try
+            {
+                CareerManager.RecordResults(Song, playerEntries, careerStats);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to record career progress!");
             }
 
             int humanBandScore = 0;

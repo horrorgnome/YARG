@@ -1,0 +1,38 @@
+{
+    "name": "My GH2-Style Career",
+    "description": "Example career. Replace the tiers and songs with your own.",
+    "enginePreset": "GH2",
+    "unlockStyle": "tiers",
+    "minimumStarsToBeat": 0,
+    "noEncoresOn": ["easy"],
+    "cashPerStar": { "easy": 0, "default": 100 },
+    "tiers": [
+        {
+            "name": "Tier 1",
+            "venue": "Your venue name",
+            "songsToBeat": { "easy": 3, "default": 4 },
+            "songs": [
+                { "name": "Song Title One", "artist": "Artist One" },
+                { "name": "Song Title Two", "artist": "Artist Two" },
+                { "name": "Song Title Three", "artist": "Artist Three" },
+                { "name": "Song Title Four", "artist": "Artist Four" }
+            ],
+            "encore": { "name": "Encore Song", "artist": "Encore Artist" }
+        },
+        {
+            "name": "Tier 2",
+            "venue": "Another venue",
+            "songsToBeat": 3,
+            "songs": [
+                { "name": "Song Title Five", "artist": "Artist Five" },
+                { "name": "Song Title Six", "artist": "Artist Six" },
+                { "name": "Song Title Seven", "artist": "Artist Seven" },
+                { "name": "Song Title Eight", "artist": "Artist Eight" }
+            ],
+            "encore": { "name": "Second Encore", "artist": "Encore Artist" }
+        }
+    ],
+    "store": [
+        { "name": "Bonus Song One", "artist": "Bonus Artist", "price": 1000 }
+    ]
+}
