@@ -663,6 +663,37 @@ namespace CareerTests
         }
 
         [Test]
+        public void ReadsByArtistYearLinesAndLabels()
+        {
+            string text = string.Join("\n",
+                "Tier One: Starting Out Small",
+                "",
+                "Song A - by Band A - 1975",
+                "Song B - by Band B -",
+                "Guitar Battle - Rival - 2007",
+                "Encore: Song C - by Band C -- 1975",
+                "Co-op Encore: Song D - by Band D -- 1994",
+                "Tier Two: Next",
+                "Final Battle Vs Boss: Last Song - by Band E - 2007",
+                "Bonus Songs",
+                "Extra Song- Band F - 2006",
+                "Other: Song G — Band G; Song H — Band H. Encore: Song I — Band I.");
+
+            var career = CareerTextImporter.Parse("Guitar Hero III", text);
+            Assert.Multiple(() =>
+            {
+                Assert.That(career.Tiers.Select(t => t.Name), Is.EqualTo(new[] { "Tier One: Starting Out Small", "Tier Two: Next", "Other" }));
+                Assert.That(career.Tiers[0].Songs.Select(s => s.Name + "/" + s.Artist),
+                    Is.EqualTo(new[] { "Song A/Band A", "Song B/Band B", "Guitar Battle/Rival" }));
+                Assert.That(career.Tiers[0].Encore!.Artist, Is.EqualTo("Band C"));
+                Assert.That(career.Tiers[1].Songs.Select(s => s.Name), Is.EqualTo(new[] { "Last Song" }));
+                Assert.That(career.Store!.Select(s => s.Name + "/" + s.Artist), Is.EqualTo(new[] { "Extra Song/Band F" }));
+                Assert.That(career.Tiers[2].Songs.Select(s => s.Name), Is.EqualTo(new[] { "Song G", "Song H" }));
+                Assert.That(career.Tiers[2].Encore!.Name, Is.EqualTo("Song I"));
+            });
+        }
+
+        [Test]
         public void ReadsCareerTableThenBonusTable()
         {
             string text = string.Join("\n",

@@ -145,11 +145,17 @@ namespace YARG.Career
                     continue;
                 }
 
-                // "Encore: Song - Artist"
-                var encore = Regex.Match(trimmed, @"^encore\s*:\s*(.*)$", RegexOptions.IgnoreCase);
-                if (encore.Success)
+                // "Co-op Encore: ..." is for co-op careers, which aren't in single-player careers
+                if (Regex.IsMatch(trimmed, @"^co-?op\s+encore\s*:", RegexOptions.IgnoreCase))
                 {
-                    AddSong(TrimEndPunctuation(encore.Groups[1].Value), true);
+                    continue;
+                }
+
+                // "Encore: Song - Artist", "Guitar duel: Song - Artist", "Final Battle Vs Lou: Song - Artist"
+                string unlabelled = StripEncore(trimmed, out bool labelIsEncore);
+                if (unlabelled != trimmed && ParseSongs(TrimEndPunctuation(unlabelled)).Count > 0)
+                {
+                    AddSong(TrimEndPunctuation(unlabelled), labelIsEncore);
                     continue;
                 }
 
@@ -157,7 +163,8 @@ namespace YARG.Career
                 var inline = Regex.Match(trimmed, @"^([^:“""]+?)\s*:\s*(.+)$");
                 if (inline.Success)
                 {
-                    var parts = inline.Groups[2].Value.Split(';').Select(TrimEndPunctuation).ToList();
+                    var parts = Regex.Split(inline.Groups[2].Value, @";|\.\s+(?=encore\s*:)", RegexOptions.IgnoreCase)
+                        .Select(TrimEndPunctuation).ToList();
                     if (parts.Any(part => ParseSongs(StripEncore(part, out _)).Count > 0))
                     {
                         current = NewTier(tiers, inline.Groups[1].Value);
@@ -207,7 +214,9 @@ namespace YARG.Career
                 return match.Groups[1].Value;
             }
 
-            var label = Regex.Match(text.Trim(), @"^(guitar\s+duel|duel|boss\s+battle|boss|battle)\s*:\s*(.*)$", RegexOptions.IgnoreCase);
+            var label = Regex.Match(text.Trim(),
+                @"^(guitar\s+duel|duel|guitar\s+battle|boss\s+battle|boss|final\s+battle[^:]*|battle[^:]*)\s*:\s*(.*)$",
+                RegexOptions.IgnoreCase);
             return label.Success ? label.Groups[2].Value : text;
         }
 
@@ -256,6 +265,8 @@ namespace YARG.Career
         private static CareerSongRef? ParseSongLine(string line, out string namePart, out string artistPart)
         {
             namePart = artistPart = string.Empty;
+            // "Song - by Artist - 1975": drop a trailing year (or a stray trailing dash)
+            line = Regex.Replace(line, @"\s*-+\s*(\d{4})?\s*$", string.Empty);
             int split = -1;
             int dashLength = 3;
             // Dashes need spaces around them, so "3–6" or "Jay-Z" don't split
@@ -269,6 +280,13 @@ namespace YARG.Career
                 }
             }
 
+            // Fall back to a dash with a space only after it ("Flames- DragonForce")
+            if (split <= 0)
+            {
+                split = line.LastIndexOf("- ", StringComparison.Ordinal);
+                dashLength = 2;
+            }
+
             if (split <= 0)
             {
                 return null;
@@ -276,7 +294,8 @@ namespace YARG.Career
 
             namePart = Regex.Replace(line.Substring(0, split), @"^\s*\d+\s*[\.\)]\s*", string.Empty);
             string name = CleanCell(namePart);
-            string artist = artistPart = CleanCell(line.Substring(split + dashLength));
+            string artist = artistPart = CleanCell(Regex.Replace(line.Substring(split + dashLength), @"^\s*by\s+", string.Empty,
+                RegexOptions.IgnoreCase));
             return name.Length > 0 && artist.Length > 0 ? new CareerSongRef { Name = name, Artist = artist } : null;
         }
 
@@ -390,6 +409,7 @@ namespace YARG.Career
         private static string CleanCell(string cell)
         {
             string cleaned = Footnotes.Replace(cell, string.Empty);
+            cleaned = Regex.Replace(cleaned, @"\s*\([^)]*exclusive[^)]*\)", string.Empty, RegexOptions.IgnoreCase);
             cleaned = cleaned.Trim().Trim('"', '“', '”', '\'', '‘', '’').Trim();
             return Regex.Replace(cleaned, @"\s+", " ");
         }
