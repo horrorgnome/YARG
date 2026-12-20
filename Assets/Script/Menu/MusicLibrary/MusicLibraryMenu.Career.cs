@@ -96,7 +96,7 @@ namespace YARG.Menu.MusicLibrary
 
                     var selected = career;
                     list.Add(new ButtonViewType(label, CAREER_ICON, () => EnterCareerView(selected), CAREER_SELECT_ID,
-                        career.Description ?? string.Empty));
+                        ShortCareerDescription(career)));
                 }
             }
 
@@ -457,6 +457,25 @@ namespace YARG.Menu.MusicLibrary
             GlobalVariables.State.CurrentSong = entries[0];
             GlobalVariables.State.ShowIndex = 0;
             MenuManager.Instance.PushMenu(MenuManager.Menu.DifficultySelect);
+        }
+
+        /// <summary>
+        /// A short note for the right side of the career list. Long descriptions ran over the career names.
+        /// </summary>
+        private static string ShortCareerDescription(CareerDefinition career)
+        {
+            string description = career.Description?.Trim() ?? string.Empty;
+            if (description.StartsWith("Made from a setlist", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Setlist file";
+            }
+
+            if (description.StartsWith("Made from", StringComparison.OrdinalIgnoreCase))
+            {
+                return "From song folder";
+            }
+
+            return description.Length <= 30 ? description : string.Empty;
         }
 
         private ViewType CreateCareerSongView(CareerTierState tierState, CareerSongState songState)
