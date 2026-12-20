@@ -666,9 +666,7 @@ namespace YARG.Gameplay
                     Instrument = profile.CurrentInstrument,
                     Difficulty = profile.CurrentDifficulty,
 
-                    EnginePresetId = profile.GameMode == YARG.Core.GameMode.FiveFretGuitar
-                        ? CareerManager.GetEnginePresetOverride()?.Id ?? profile.EnginePreset
-                        : profile.EnginePreset,
+                    EnginePresetId = CareerManager.GetEnginePresetOverride(profile.GameMode)?.Id ?? profile.EnginePreset,
 
                     Score = player.Score,
                     Stars = StarAmountHelper.GetStarsFromInt((int) player.Stars),

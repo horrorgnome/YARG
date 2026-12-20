@@ -180,7 +180,7 @@ namespace YARG.Gameplay.Player
             {
                 // Create the engine params from the engine preset
                 // A career can ask for a specific engine preset, such as GH2
-                var enginePreset = CareerManager.GetEnginePresetOverride() ?? Player.EnginePreset;
+                var enginePreset = CareerManager.GetEnginePresetOverride(GameMode.FiveFretGuitar) ?? Player.EnginePreset;
                 EngineParams = enginePreset.FiveFretGuitar.Create(StarMultiplierThresholds, SoloBonusStarMultiplierThresholds, isBass);
                 //EngineParams = EnginePreset.Precision.FiveFretGuitar.Create(StarMultiplierThresholds, isBass);
             }
@@ -232,7 +232,7 @@ namespace YARG.Gameplay.Player
 
             MakeHighwayOrdering();
 
-            IndicatorStripes.Initialize((CareerManager.GetEnginePresetOverride() ?? Player.EnginePreset).FiveFretGuitar);
+            IndicatorStripes.Initialize((CareerManager.GetEnginePresetOverride(GameMode.FiveFretGuitar) ?? Player.EnginePreset).FiveFretGuitar);
 
 
             _fretArray.Initialize(

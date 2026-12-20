@@ -195,7 +195,69 @@ namespace CareerTests
                 // Changing GH1 must not change GH2's thresholds
                 NUnit.Framework.Assert.That(gh2.StarMultiplierThresholds![4], NUnit.Framework.Is.EqualTo(2.8f));
                 NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.AllDefaults.Count,
-                    NUnit.Framework.Is.EqualTo(YARG.Core.Game.EnginePreset.Defaults.Count + 2));
+                    NUnit.Framework.Is.EqualTo(YARG.Core.Game.EnginePreset.Defaults.Count + 7));
+            });
+        }
+
+        [NUnit.Framework.Test]
+        public void PerGamePresetsBuildEngineParameters()
+        {
+            var solo = new float[6];
+            var yargDefaults = new[] { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f };
+            var rb3 = YARG.Settings.Customization.ClassicEnginePresets.RockBand3;
+            var wt = YARG.Settings.Customization.ClassicEnginePresets.GuitarHeroWorldTour;
+            var fourLane = YARG.Core.Engine.Drums.DrumsEngineParameters.DrumMode.NonProFourLane;
+            var unmultiplied = YARG.Core.Engine.StarThresholdBasis.UnmultipliedScore;
+
+            NUnit.Framework.Assert.Multiple(() =>
+            {
+                // Rock Band: 6x bass with its own cutoffs, 4x guitar, drums gold at 4.29x, vocals gold at 4.18x
+                var rbBass = rb3.FiveFretGuitar.Create(yargDefaults, solo, true);
+                var rbGuitar = rb3.FiveFretGuitar.Create(yargDefaults, solo, false);
+                NUnit.Framework.Assert.That(rbBass.MaxMultiplier, NUnit.Framework.Is.EqualTo(6));
+                NUnit.Framework.Assert.That(rbBass.StarMultiplierThresholds[5], NUnit.Framework.Is.EqualTo(6.78f));
+                NUnit.Framework.Assert.That(rbGuitar.MaxMultiplier, NUnit.Framework.Is.EqualTo(4));
+                NUnit.Framework.Assert.That(rbGuitar.StarMultiplierThresholds[5], NUnit.Framework.Is.EqualTo(4.52f));
+                NUnit.Framework.Assert.That(rbGuitar.StarThresholdBasis, NUnit.Framework.Is.EqualTo(unmultiplied));
+                NUnit.Framework.Assert.That(rbGuitar.NoStarPowerOverlap, NUnit.Framework.Is.False);
+                var rbDrums = rb3.Drums.Create(yargDefaults, solo, fourLane);
+                NUnit.Framework.Assert.That(rbDrums.StarMultiplierThresholds[5], NUnit.Framework.Is.EqualTo(4.29f));
+                NUnit.Framework.Assert.That(rbDrums.StarThresholdBasis, NUnit.Framework.Is.EqualTo(unmultiplied));
+                var rbVox = rb3.Vocals.Create(yargDefaults, solo, YARG.Core.Difficulty.Expert, 60f, false);
+                NUnit.Framework.Assert.That(rbVox.StarMultiplierThresholds[5], NUnit.Framework.Is.EqualTo(4.18f));
+
+                // World Tour: 4x everywhere, GH cutoffs, star power can be earned while active
+                var wtBass = wt.FiveFretGuitar.Create(yargDefaults, solo, true);
+                NUnit.Framework.Assert.That(wtBass.MaxMultiplier, NUnit.Framework.Is.EqualTo(4));
+                NUnit.Framework.Assert.That(wtBass.NoStarPowerOverlap, NUnit.Framework.Is.False);
+                var wtDrums = wt.Drums.Create(yargDefaults, solo, YARG.Core.Engine.Drums.DrumsEngineParameters.DrumMode.FiveLane);
+                NUnit.Framework.Assert.That(wtDrums.MaxMultiplier, NUnit.Framework.Is.EqualTo(4));
+                NUnit.Framework.Assert.That(wtDrums.StarMultiplierThresholds[4], NUnit.Framework.Is.EqualTo(2.8f));
+                NUnit.Framework.Assert.That(wtDrums.StarThresholdBasis, NUnit.Framework.Is.EqualTo(unmultiplied));
+                // Making World Tour must not change GH2 or GH3
+                NUnit.Framework.Assert.That(YARG.Core.Game.EnginePreset.GuitarHero2.FiveFretGuitar.NoStarPowerOverlap, NUnit.Framework.Is.True);
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.GuitarHero3.FiveFretGuitar.NoStarPowerOverlap, NUnit.Framework.Is.True);
+                // Default preset is unchanged
+                NUnit.Framework.Assert.That(YARG.Core.Game.EnginePreset.Default.Drums.Create(yargDefaults, solo, fourLane).StarMultiplierThresholds,
+                    NUnit.Framework.Is.EqualTo(yargDefaults));
+            });
+        }
+
+        [NUnit.Framework.Test]
+        public void PerGamePresetsOnlyCoverTheirGamesInstruments()
+        {
+            NUnit.Framework.Assert.Multiple(() =>
+            {
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.SupportsMode(
+                    YARG.Core.Game.EnginePreset.GuitarHero2, YARG.Core.GameMode.FourLaneDrums), NUnit.Framework.Is.False);
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.SupportsMode(
+                    YARG.Settings.Customization.ClassicEnginePresets.GuitarHeroWorldTour, YARG.Core.GameMode.FiveLaneDrums), NUnit.Framework.Is.True);
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.SupportsMode(
+                    YARG.Settings.Customization.ClassicEnginePresets.RockBand1, YARG.Core.GameMode.ProKeys), NUnit.Framework.Is.False);
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.SupportsMode(
+                    YARG.Settings.Customization.ClassicEnginePresets.RockBand3, YARG.Core.GameMode.ProKeys), NUnit.Framework.Is.True);
+                NUnit.Framework.Assert.That(YARG.Settings.Customization.ClassicEnginePresets.SupportsMode(
+                    YARG.Core.Game.EnginePreset.Default, YARG.Core.GameMode.Vocals), NUnit.Framework.Is.True);
             });
         }
     }

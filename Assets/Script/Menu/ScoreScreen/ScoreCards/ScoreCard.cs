@@ -240,9 +240,9 @@ namespace YARG.Menu.ScoreScreen
                 _enginePresetTag.SetValues(Localize.Key("Settings.PresetSetting.EnginePreset.DefaultEngines.SoloTapsEngine"),
                     ColoredPillElement.ColoredPillPreset.Default);
             }
-            else if (ClassicEnginePresets.GuitarOnly.FirstOrDefault(p => p.Id == enginePresetId) is { } classic)
+            else if (ClassicEnginePresets.PerGame.FirstOrDefault(p => p.Id == enginePresetId) is { } classic)
             {
-                // GH1, GH2 and GH3 show their own name
+                // Per-game presets (GH1, RB3...) show their own name
                 _enginePresetTag.SetValues($"{classic.Name} Engine", ColoredPillElement.ColoredPillPreset.Default);
             }
             else

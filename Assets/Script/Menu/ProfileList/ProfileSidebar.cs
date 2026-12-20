@@ -196,10 +196,10 @@ namespace YARG.Menu.ProfileList
                 RemoveDropdownOption(_engineDropdown, _enginePresetsByIndex, EnginePreset.SoloTaps.Id);
             }
 
-            // The classic Guitar Hero presets (GH1, GH2, GH3) only change FiveFretGuitar
-            if (profile.GameMode is not GameMode.FiveFretGuitar)
+            // Per-game presets (GH1, GH2, RB3...) only show for instruments that game had
+            foreach (var preset in ClassicEnginePresets.PerGame)
             {
-                foreach (var preset in ClassicEnginePresets.GuitarOnly)
+                if (!ClassicEnginePresets.SupportsMode(preset, profile.GameMode))
                 {
                     RemoveDropdownOption(_engineDropdown, _enginePresetsByIndex, preset.Id);
                 }

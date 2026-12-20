@@ -160,6 +160,14 @@ namespace YARG.Career
         /// <summary>
         /// The engine preset the active career asks for, if any.
         /// </summary>
+        public static EnginePreset? GetEnginePresetOverride(GameMode mode)
+        {
+            var preset = GetEnginePresetOverride();
+            // A per-game preset only applies to instruments that game had.
+            // Others keep the player's own preset.
+            return preset is not null && ClassicEnginePresets.SupportsMode(preset, mode) ? preset : null;
+        }
+
         public static EnginePreset? GetEnginePresetOverride()
         {
             if (!IsCareerActive)

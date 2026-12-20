@@ -21,7 +21,7 @@ Start from [`example-career.json`](example-career.json). Every field:
 |---|---|
 | `name` | Name shown in the career list. |
 | `description` | Optional help text. |
-| `enginePreset` | Optional. The engine preset guitar and bass use while playing this career: `"GH1"`, `"GH2"` or `"GH3"` for Guitar Hero careers, or `"Default"` for Rock Band careers (YARG's default rules follow Rock Band). Leave it out to use each player's own engine. |
+| `enginePreset` | Optional. Which game's scoring rules to use while playing this career: `"GH1"`, `"GH2"`, `"GH3"`, `"GHWT"`, `"RB1"`, `"RB2"`, `"RB3"` or `"RB4"`. The rules apply only to instruments that game had (for example GH2 changes guitar and bass, GHWT also changes drums and vocals); other instruments keep each player's own engine. Leave it out to use each player's own engine for everything. |
 | `unlockStyle` | `"tiers"` (Guitar Hero style: finish a tier to open the next) or `"stars"` (Rock Band style: tiers open once you've earned enough stars). |
 | `minimumStarsToBeat` | Stars a song needs to count as beaten. `0` means just finishing it. |
 | `tiers` | The list of tiers, in order. |
@@ -68,3 +68,14 @@ The top of the career screen shows your stars, fans and cash. Store songs appear
 ## How songs count
 
 A song counts towards the career when you finish it from the career screen, at normal speed, as a human player (not a bot or a replay). The best stars and score for each song are kept.
+
+## What each game's rules change
+
+| Preset | Instruments | Rules |
+|---|---|---|
+| GH1 | Guitar, bass | 4x max on both, ±100 ms hit window, star power can't be earned while active, stars at 1.0x / 2.0x / 3.0x the 1x score |
+| GH2, GH3 | Guitar, bass | Same as GH1 but 5 stars at 2.8x |
+| GHWT | Guitar, bass, drums, vocals | GH3 rules on every instrument, but star power can be earned while active |
+| RB1 to RB4 | Guitar, bass, drums, vocals (RB3/RB4 also keys) | 6x bass, overdrive can be earned while active, Rock Band 3's star cutoffs per instrument (bass and gold stars differ) |
+
+Some numbers are best guesses: GH1, GH3 and GHWT hit windows and GHWT star cutoffs are assumed to match GH2/GH3, and RB1, RB2 and RB4 are assumed to use RB3's cutoffs.

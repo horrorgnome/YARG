@@ -2,6 +2,7 @@
 using System.Linq;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
+using YARG.Career;
 using YARG.Core;
 using YARG.Core.Audio;
 using YARG.Core.Chart;
@@ -154,7 +155,8 @@ namespace YARG.Gameplay.Player
                 var singToActivateStarPower = SettingsManager.Settings.VoiceActivatedVocalStarPower.Value;
 
                 // Create the engine params from the engine preset
-                EngineParams = Player.EnginePreset.Vocals.Create(StarMultiplierThresholds, SoloBonusStarMultiplierThresholds,
+                var enginePreset = CareerManager.GetEnginePresetOverride(GameMode.Vocals) ?? Player.EnginePreset;
+                EngineParams = enginePreset.Vocals.Create(StarMultiplierThresholds, SoloBonusStarMultiplierThresholds,
                     Player.Profile.CurrentDifficulty, MicDevice.UPDATES_PER_SECOND, singToActivateStarPower);
             }
             else
